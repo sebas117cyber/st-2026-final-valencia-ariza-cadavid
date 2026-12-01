@@ -132,21 +132,50 @@ La literatura revisada establece que, a un mes, los métodos con modelo superan 
 
 # Marco Teorico
 
-```{r}
-# 2. Identificar diferenciación (d) y patrones de ACF/PACF
-res_id <- identificar_modelo(trans_medallo, rezagos = 24)
-res_id$tabla_df
-res_id$tabla_corr
+<!-- ```{r} -->
 
-# 3. Seleccionar candidatos automáticamente según la ACF y PACF
-res_comp <- seleccionar_candidatos(
-  y = trans_medallo,
-  d = res_id$d,
-  graficar = TRUE
-)
-res_comp$tabla
+<!-- # 2. Identificar diferenciación (d) y patrones de ACF/PACF -->
+
+<!-- res_id <- identificar_modelo(trans_medallo, rezagos = 24) -->
+
+<!-- res_id$tabla_df -->
+
+<!-- res_id$tabla_corr -->
+
+<!-- # 3. Seleccionar candidatos automáticamente según la ACF y PACF -->
+
+<!-- res_comp <- seleccionar_candidatos( -->
+
+<!--   y = trans_medallo, -->
+
+<!--   d = res_id$d, -->
+
+<!--   graficar = TRUE -->
+
+<!-- ) -->
+
+<!-- res_comp$tabla -->
+
+<!-- ``` -->
+
+
+
+# Diagnostico
+
+```{r}
+
+auto_st <- forecast::auto.arima(ST_transMedallo,
+                                 test = "kpss",          # prueba para decidir d
+                                 ic = "bic",             # mismo criterio que SBC
+                                 stepwise = FALSE,       # búsqueda exhaustiva
+                                 approximation = FALSE)  # ML exacta
+auto_st
+forecast::arimaorder(auto_st)
 
 ```
+
+
+
 
 # Referencias
 

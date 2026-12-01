@@ -56,6 +56,7 @@ library(tseries)
 library(TSA)
 library(lmtest)
 library(here)
+library(kableExtra)
 
 set.seed(20261118)
 
@@ -83,6 +84,104 @@ Julián Esteban Ariza Caro · Andres Felipe Cadavid Sanguino · Sebastián Valen
 # Tema
 
 La serie es el número mensual de hurtos de automóviles (artículo 239 del Código Penal, modalidad automotores) denunciados a la Policía Nacional en Medellín, según la fecha del hecho. Los registros provienen del SIEDCO de la DIJIN y se publican en datos abiertos [@policia2026]; la serie mensual se obtiene con código en R contando los registros de cada mes. El conjunto de Antioquia cubre de enero de 2010 a julio de 2026 y suma 28 403 hurtos de automóviles, cifra que coincide con el total del portal; 18 824 de ellos ocurrieron en Medellín.
+
+```{r, include=FALSE}
+
+Hurtos_ANT <- read_csv("../Trabajotodo/base_data/Reporte_Hurto_de_motocicletas_y_automotores_en_el_Departamento_de_Antioquia_-_Policía_Nacional_20260930.csv"
+)
+
+df_mensual_med <- Hurtos_ANT |> 
+  rename(T_hurto = `TIPO DE HURTO`) |> 
+  filter(T_hurto == "ARTÍCULO 239. HURTO AUTOMOTORES" & MUNICIPIO == "Medellín (CT)") |> 
+  mutate(
+    fecha_dt = dmy(`FECHA HECHO`), 
+    fecha = floor_date(fecha_dt, unit = "month")
+  ) |> 
+  group_by(fecha) |> 
+  summarise(valor = sum(CANTIDAD, na.rm = TRUE), .groups = "drop") |> 
+  arrange(fecha)
+
+anio_inicio <- as.numeric(format(min(df_mensual_med$fecha), "%Y"))
+mes_inicio  <- as.numeric(format(min(df_mensual_med$fecha), "%m"))
+
+
+# serie ts
+
+serie_ts_med <- ts(
+  df_mensual_med$valor,
+  start = c(anio_inicio, mes_inicio),
+  frequency = 12
+)
+
+
+source("../Trabajotodo/R/00-lectura.R")
+
+serie_med <- leer_serie(
+  x = serie_ts_med,
+  fuente = "datos abiertos col",
+  unidad = "robos reportados de vehiculos"
+)
+
+
+```
+
+```{r, include=FALSE}
+
+source("../Trabajotodo/R/01-Graficos.R")
+
+```
+
+```{r, include=FALSE}
+
+df_mensual_antioqua <- Hurtos_ANT |> 
+  rename(T_hurto = `TIPO DE HURTO`) |> 
+  filter(T_hurto == "ARTÍCULO 239. HURTO AUTOMOTORES") |> 
+  mutate(
+    fecha_dt = dmy(`FECHA HECHO`), 
+    fecha = floor_date(fecha_dt, unit = "month")
+  ) |> 
+  group_by(fecha) |> 
+  summarise(valor = sum(CANTIDAD, na.rm = TRUE), .groups = "drop") |> 
+  arrange(fecha)
+
+```
+
+```{r, include=FALSE}
+
+carros_total <- df_mensual_antioqua$valor |>  sum()
+
+Proporcion_mun <- Hurtos_ANT |> 
+  rename(T_hurto = `TIPO DE HURTO`) |> 
+  filter(T_hurto == "ARTÍCULO 239. HURTO AUTOMOTORES") |> 
+  group_by(MUNICIPIO) |> 
+  summarise(cantidad = sum(CANTIDAD, na.rm = TRUE), .groups = "drop") |> 
+  mutate(proporcion = cantidad / carros_total) |> 
+  arrange(desc(proporcion))
+
+
+```
+
+```{r, echo=FALSE}
+
+
+
+top10_mun <- Proporcion_mun |> 
+  slice_max(order_by = proporcion, n = 10, with_ties = FALSE) |> 
+  mutate(
+    Puesto = row_number(),
+    Cantidad = format(cantidad, big.mark = ",", scientific = FALSE),
+    Proporcion = round(proporcion, 4)
+  ) |> 
+  select(Puesto, Municipio = MUNICIPIO, Cantidad, Proporcion)
+
+kable(
+  top10_mun,
+  align = c("c", "l", "r", "r"),
+  caption = "Top 10 municipios con mayor proporción de hurto de automotores"
+)
+
+
+```
 
 Al explorar la base de datos se observa que la mayoría de los hurtos de automotores del departamento ocurren en el Valle de Aburrá, y que Medellín concentra el 66 % de ellos entre 2010 y 2025. Por esta razón se pronostica la serie de la ciudad.
 
@@ -112,7 +211,7 @@ La métrica que decide la respuesta es el MASE del total de los doce meses sigui
 
 # Objetivo general
 
-Determinar en qué medida un modelo SARIMA reduce el MASE del pronóstico del total de doce meses de hurtos de automóviles denunciados en Medellín frente al naive estacional, al suavizamiento de Holt–Winters y a la tendencia lineal sobre totales de doce meses móviles, mediante validación de origen móvil sobre la serie mensual de enero de 2011 a diciembre de 2025.
+Determinar en qué medida un modelo SARIMA reduce el MASE del pronóstico del total de doce meses de hurtos de automóviles denunciados en Medellín frente al naive estacional, al suavizamiento de Holt–Winters y a la tendencia lineal sobre totales de doce meses móviles, mediante validación de origen móvil sobre la serie mensual de enero de 2010 a diciembre de 2025.
 
 # Objetivos específicos
 
@@ -160,7 +259,7 @@ La literatura revisada establece que, a un mes, los métodos con modelo superan 
 | @ashby2020 (arbitrada) | 16 ciudades de EE. UU., seis delitos incluido el robo de vehículos; semanal, 2016--2020 | SARIMA seleccionado por AIC, como contrafactual de 2020 | Semanas de 2020, intervalos al 99 % | MASE dentro de muestra frente al naive de la semana anterior | Robo de vehículos: MASE entre 0,41 y 0,58 en 13 ciudades; no reporta error fuera de muestra |
 | @hahn2023 (preprint) | California, agresiones agravadas por tipo de arma; mensual, 2005--2019 | SARIMA sobre logaritmos | 6 meses; una partición final | Error relativo mensual; intervalos al 90 % | Errores dentro del 10 %, la mayoría bajo el 5 % |
 | @perez2025 (arbitrada) | Bucaramanga, 17 comunas, hurtos; semanal, 2016--2022 | ARIMA, red recurrente y LSTM | Unas 10 semanas de prueba | RMSE; SMAPE | RMSE medio: LSTM 2,88, red recurrente 3,10, ARIMA 3,43; sin prueba de significancia |
-| @guerra2024 (tesis de maestría) | Medellín, hurto a personas por ciudad, comuna y barrio; mensual, 2017--2024 | Competencia automática entre suavizamiento exponencial, ARIMA y SARIMA | 3 meses | R^2^, MAE, MAPE | A nivel de ciudad gana Winters aditivo, con MAPE cercano al 7 % |
+| @guerra2024 (tesis de maestría) | Medellín, hurto a personas por ciudad, comuna y barrio; mensual, 2017--2024 | Competencia automática entre suavizamiento exponencial, ARIMA y SARIMA | 3 meses | R^2^, MAE, MAPE | Para el último trimestre de 2024 en Medellín, el modelo Aditivo de Winters (85% de selección; MAPE del 7,2%) proyectó un ligero decrecimiento en los hurtos a personas, concentrándose la mayor incidencia final en La Candelaria (124), El Poblado (48) y Prado (30) |
 | @medina2017 (arbitrada) | Colombia, hurto de vehículos asegurados, datos de Fasecolda 2006--2012 | Binomial negativa para la frecuencia mensual, severidad continua, Montecarlo | Un mes | VaR al 95 % | Bogotá y Medellín con la mayor pérdida esperada; sin validación fuera de muestra |
 | @rodriguez2018 (arbitrada, institucional) | Colombia, registros SIEDCO y SPOA y denuncia virtual | Comparación de registros con fuentes alternativas | No reporta | No reporta | La integración de 2017 aumentó las cifras registradas sin que necesariamente aumentara el delito |
 
@@ -363,57 +462,13 @@ $$
 
 donde el modelo 1 es el anidado; se rechaza la igualdad de error cuadrático medio a favor del modelo grande si el estadístico $t$ de la media de $\hat f$, con error estándar robusto a autocorrelación, supera 1,645 [@clark2006, sec. 2, ec. (2.1)].
 
-
 # Exploracion de la serie y análisis
 
-
 ```{r, include=FALSE}
 
-Hurtos_ANT <- read_csv("../Trabajotodo/base_data/Reporte_Hurto_de_motocicletas_y_automotores_en_el_Departamento_de_Antioquia_-_Policía_Nacional_20260930.csv"
-)
-
-df_mensual_med <- Hurtos_ANT |> 
-  rename(T_hurto = `TIPO DE HURTO`) |> 
-  filter(T_hurto == "ARTÍCULO 239. HURTO AUTOMOTORES" & MUNICIPIO == "Medellín (CT)") |> 
-  mutate(
-    fecha_dt = dmy(`FECHA HECHO`), 
-    fecha = floor_date(fecha_dt, unit = "month")
-  ) |> 
-  group_by(fecha) |> 
-  summarise(valor = sum(CANTIDAD, na.rm = TRUE), .groups = "drop") |> 
-  arrange(fecha)
-
-anio_inicio <- as.numeric(format(min(df_mensual_med$fecha), "%Y"))
-mes_inicio  <- as.numeric(format(min(df_mensual_med$fecha), "%m"))
-
-
-# serie ts
-
-serie_ts_med <- ts(
-  df_mensual_med$valor,
-  start = c(anio_inicio, mes_inicio),
-  frequency = 12
-)
-
-remove(Hurtos_ANT, df_mensual_med, anio_inicio, mes_inicio)
-
-source("../Trabajotodo/R/00-lectura.R")
-
-serie_med <- leer_serie(
-  x = serie_ts_med,
-  fuente = "datos abiertos col",
-  unidad = "robos reportados de vehiculos"
-)
-
+remove(Hurtos_ANT, df_mensual_med, anio_inicio, mes_inicio, df_mensual_antioqua, top10_mun, carros_total)
 
 ```
-
-```{r, include=FALSE}
-
-source("../Trabajotodo/R/01-Graficos.R")
-
-```
-
 
 ```{r, echo=FALSE}
 
@@ -424,15 +479,13 @@ G_originalM
 
 ```
 
-
-Se observa un aumento pronunciado a partir de 2011. Durante aproximadamente 2011-2013 se alcanzan varios valores superiores a 200 robos mensuales. Posteriormente, la serie presenta una tendencia general descendente hasta alrededor de 2014-2015.Desde 2015 y hasta julio de 2026, los registros se mantienen en un nivel considerablemente inferior al de los años de mayor incidencia y fluctúan, en su mayoría, entre 50 y 100 robos mensuales. No obstante, se presentan picos ocasionales por encima de ese intervalo y algunas caídas pronunciadas, existe un periodo de incremento, otro de descenso y uno posterior de menor nivel. 
+Se observa un aumento pronunciado a partir de 2011. Durante aproximadamente 2011-2013 se alcanzan varios valores superiores a 200 robos mensuales. Posteriormente, la serie presenta una tendencia general descendente hasta alrededor de 2014-2015.Desde 2015 y hasta julio de 2026, los registros se mantienen en un nivel considerablemente inferior al de los años de mayor incidencia y fluctúan, en su mayoría, entre 50 y 100 robos mensuales. No obstante, se presentan picos ocasionales por encima de ese intervalo y algunas caídas pronunciadas, existe un periodo de incremento, otro de descenso y uno posterior de menor nivel.
 
 Visualmente no se identifica un patrón estacional anual claramente definido, se requieren pruebas para confirmar la no estacionalidad. La dispersión tampoco parece constante a lo largo del periodo. Es mayor durante la etapa de registros elevados de 2011-2013 y, en general, menor después de 2015, aunque persisten variaciones puntuales. Por tanto, la serie no parece estacionaria
 
-Esta serie tiene un cambio de nivel importante entre los años 2010-2014 presentandoce un incremento Amplio para despues disminuir drasticamente y mantener un nivel alrededor de 50 a 100 robos de vehiculos.La serie no presentea estacionalidad grafica y la varianza de los datos es bastante amplia durante todo el tiempo por lo que hay ausencia de varianza constante . Existe presencia de datos atipicos como el caso del mes de abril de 2020 donde se registraron 21 robos debido al inicio de la cuarentena por la pandemia del covid-19 en ese año y en septiembre de 2010 con 41 robos registrados. 
+Esta serie tiene un cambio de nivel importante entre los años 2010-2014 presentandoce un incremento Amplio para despues disminuir drasticamente y mantener un nivel alrededor de 50 a 100 robos de vehiculos.La serie no presentea estacionalidad grafica y la varianza de los datos es bastante amplia durante todo el tiempo por lo que hay ausencia de varianza constante . Existe presencia de datos atipicos como el caso del mes de abril de 2020 donde se registraron 21 robos debido al inicio de la cuarentena por la pandemia del covid-19 en ese año y en septiembre de 2010 con 41 robos registrados.
 
 Entre las observaciones que destacan visualmente se encuentran los 41 robos de septiembre de 2010 y, especialmente, los 21 de abril de 2020. Este último dato coincide temporalmente con el inicio de las restricciones de movilidad por la pandemia de COVID-19. Esto ultimo no supone causalidad.
-
 
 ```{r, echo=FALSE}
 
@@ -441,15 +494,13 @@ Cor_originalM$panel
 
 ```
 
-La ACF exhibe un decrecimiento monótono y gradual de forma continua hasta aproximadamente el rezago 17 donde los rezagos deja de ser significativos. Patron característico de no estacionariedad en media, atribuible a la tendencia y a los cambios de nivel identificados y no se observan repuntes destacados en los rezagos múltiplos de la frecuencia temporal (rezagos 12 y 24), lo cual es consistente con la ausencia de un patrón estacional 
+La ACF exhibe un decrecimiento monótono y gradual de forma continua hasta aproximadamente el rezago 17 donde los rezagos deja de ser significativos. Patron característico de no estacionariedad en media, atribuible a la tendencia y a los cambios de nivel identificados y no se observan repuntes destacados en los rezagos múltiplos de la frecuencia temporal (rezagos 12 y 24), lo cual es consistente con la ausencia de un patrón estacional
 
 La PACF presenta un corte abrupto después del tercer rezago: los tres primeros coeficientes son positivos y estadísticamente significativos, mientras que a partir del rezago 4 la gran mayoría de los valores fluctúa dentro del intervalo de no significancia.
 
 De acuerdo con la metodología de Box-Jenkins, el patrón conjunto de una ACF con decaimiento suave y una PACF que se corta en el rezago p=3 sugiere una estructura autorregresiva de orden tres AR(3) o un ARIMA(p,d,q), se necesitan pruebas para confirmar el modelo adecuado o descartar estas supuestos.
 
-
 La ACF tiene un patro de decrecimiento en un principio lento y decae rapidamente despues del rezago 5. Dando una posibilidad de tendencia, no tiene patron de estacionalidad. La PACF se corta en el rezago 3 antes de hacer ruido blanco proponiendo un posible modelo AR(3).
-
 
 ## Tranformacion de los datos
 
@@ -458,7 +509,6 @@ La ACF tiene un patro de decrecimiento en un principio lento y decae rapidamente
 source("../Trabajotodo/R/05-boxcox.R")
 
 ```
-
 
 ```{r, include=FALSE}
 
@@ -471,12 +521,12 @@ trans_medallo <- leer_serie(ST_transMedallo,
                             unidad = "robos reportados de vehiculos")
 
 ```
-| Parámetro | Valor |
-|:---|---:|
+
+| Parámetro              |        Valor |
+|:-----------------------|-------------:|
 | Lambda óptimo estimado | -0.9793 ≈ -1 |
 
-: Evaluación de Box-Cox {#tbl-boxcox}
-
+: Evaluación de Box-Cox
 
 ```{r, echo=FALSE}
 
@@ -486,14 +536,12 @@ G_transM
 
 ```
 
-
 ```{r, echo=FALSE}
 
 Cor_transM <- correlograma(trans_medallo, m = 24)
 Cor_transM$panel
 
 ```
-
 
 La transformación de Box-Cox arrojó un λ óptimo de -0.9793, equivalente prácticamente a una transformación recíproca (1/y), lo que confirma que la varianza crece con el nivel de la serie. Tras la transformación se redujo la dispersión del periodo 2011-2013, pero se amplificó el efecto de los valores bajos, en particular el de abril de 2020. La transformación no elimina el cambio de nivel, por lo que la serie sigue sin ser estacionaria en media y requiere diferenciación en la etapa de identificación de Box-Jenkins.
 
@@ -521,22 +569,20 @@ res_id$tabla_df
 
 ```
 
+| d   | Estadistico.DF | Critico.5pct | Varianza |     Decision |
+|:----|----------------|--------------|----------|-------------:|
+| 0   | -8.3898        | -2.88        | 0        | Estacionaria |
 
-| d | Estadistico.DF | Critico.5pct | Varianza | Decision |
-|:---|---|---|---|---:|
-| 0 | -8.3898 | -2.88 | 0 | Estacionaria |
-
-: Evaluacion Dickey-Fuller  {#tbl-DickeyFuller}
+: Evaluacion Dickey-Fuller
 
 Ya trabajando con la serie ya transformada, vamos a comprobar si se requiere diferenciar, para ello hacemos la prueba de $Dickey-Fuller$.
 
 El estadístico obtenido es de $-8.3898$, el cual es menor al valor crítico del $5\%$ ($-2.88$). Por lo tanto, se rechaza la hipótesis nula ($H_0$) de raíz unitaria y se concluye que la serie transformada ya es estacionaria, por lo que no necesita diferenciación ($d = 0$).
 
-
 ```{r seleccion_candidatos, results='asis', echo=FALSE}
 # Selección de modelos candidatos guiada por ACF, PACF y ASACF
 res_comp <- seleccionar_candidatos(
-  y = trans_medallo,
+  y = trans_medallo$y,
   d = res_id$d,
   mostrar_asacf = TRUE,
   graficar = FALSE,
@@ -545,10 +591,57 @@ res_comp <- seleccionar_candidatos(
 
 ```
 
-
-
-
 Como se puede ver en la tabla de modelos candidatos para pronosticar la serie de hurtos de Vehiculos en Medellín teniendo en cuenta la ACF, la PACF y la ASACF. El mejor modelo sería $\text{SARIMA(1,0,1)(1,0,0)[12]}$ ya que tiene el menor valor de BIC, y AIC a comparación de los otros modelos propuestos, aunque podriamos utilizar el modelo $\text{ARMA(1,1)}$ ya que tiene un parametro menos.
+
+
+### validacion
+
+```{r}
+
+auto_st <- forecast::auto.arima(ST_transMedallo,
+                                 test = "kpss",         
+                                 ic = "bic")
+auto_st
+forecast::arimaorder(auto_st)
+
+```
+
+
+```{r}
+checkresiduals(auto_st)
+```
+
+
+```{r, include=FALSE}
+
+jarque_bera <- function(x) {
+  n    <- length(x)
+  z    <- x - mean(x)
+  s2   <- mean(z^2)
+  asim <- mean(z^3) / s2^(3 / 2)
+  curt <- mean(z^4) / s2^2
+  jb   <- n / 6 * (asim^2 + (curt - 3)^2 / 4)
+  list(asimetria = asim, curtosis = curt, JB = jb, gl = 2,
+       p_valor = pchisq(jb, df = 2, lower.tail = FALSE))
+}
+
+```
+
+
+```{r}
+
+qqnorm(auto_st$residuals, main = "Gráfico qqplot de los residuos")
+qqline(auto_st$residuals, col = "firebrick")
+
+jb_st1 <- jarque_bera(auto_st$residuals)
+jb_st1
+
+# Verificación con tseries (opcional)
+tseries::jarque.bera.test(auto_st$residuals)
+shapiro.test(auto_st$residuals)
+
+```
+
 
 # Referencias
 
