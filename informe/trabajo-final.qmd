@@ -438,11 +438,11 @@ tabla_raiz |>
 
 ## Identificación, estimación y diagnóstico (OE3)
 
-```{r fig-acf, fig.cap = "ACF y PACF de la primera diferencia del logaritmo de los hurtos mensuales en el entrenamiento, hasta el rezago 36. Las líneas punteadas son las bandas de ±1,96/√T."}
+```{r fig-acf, fig.cap = "ACF y PACF de la primera diferencia del logaritmo de los hurtos mensuales en el entrenamiento, hasta el rezago 36. Las líneas punteadas son las bandas de $\\pm 1{,}96/\\sqrt{T}$."}
 entrenamiento |>
   mutate(dlog = difference(log(hurtos))) |>
   gg_tsdisplay(dlog, plot_type = "partial", lag_max = 36) +
-  labs(y = "∇ log(hurtos)")
+  labs(y = "Diferencia del log")
 ```
 
 ```{r acf-valores}
