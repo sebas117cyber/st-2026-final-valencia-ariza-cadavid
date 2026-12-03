@@ -4,10 +4,15 @@
 #
 #   Rscript ejecutar-todo.R              usa la copia versionada de los registros
 #   Rscript ejecutar-todo.R --descargar  descarga antes una copia nueva y la compara
+#   Rscript ejecutar-todo.R --validar    vuelve a correr la validación (unos 15 min)
+#
+# La validación de origen móvil se guarda en datos/procesados/validacion.rds y
+# solo se recalcula si ese archivo no existe o si se pasa --validar.
 # ------------------------------------------------------------------------------
 
 set.seed(20261118)
-for (f in c("01-descarga.R", "02-limpieza.R")) {
+for (f in c("01-descarga.R", "02-limpieza.R", "03-modelos.R", "05-referentes.R",
+           "06-validacion.R", "07-correr-validacion.R")) {
   source(here::here("R", f), encoding = "UTF-8")
 }
 
@@ -30,10 +35,27 @@ guardar_serie(serie)
 participacion_municipios(registros) |>
   readr::write_csv(here::here("datos", "procesados", "participacion_municipios_autos.csv"))
 
+# Tasa de desempleo de Medellín A.M. (GEIH, trimestre móvil), covariable del SARIMA
+desempleo <- leer_desempleo_geih(here::here("datos", "crudos", "anex-GEIH-oct2026.xlsx"))
+stopifnot(min(desempleo$mes) <= tsibble::yearmonth("2011-01"),
+          max(desempleo$mes) >= tsibble::yearmonth("2025-12"))
+desempleo |>
+  tibble::as_tibble() |>
+  dplyr::mutate(mes = format(as.Date(mes), "%Y-%m")) |>
+  readr::write_csv(here::here("datos", "procesados", "desempleo_medellin_am.csv"))
+
 # 3. Pruebas de las funciones propias --------------------------------------------
 testthat::test_dir(here::here("tests", "testthat"), stop_on_failure = TRUE)
 
-# 4. Informe (HTML y PDF) con la fecha de corte por defecto -----------------------
+# 4. Validación de origen móvil (OE4) -------------------------------------------
+ruta_validacion <- here::here("datos", "procesados", "validacion.rds")
+if ("--validar" %in% commandArgs(trailingOnly = TRUE) || !file.exists(ruta_validacion)) {
+  validacion <- correr_validacion(unir_covariable(serie, desempleo))
+  saveRDS(validacion, ruta_validacion)
+  message("Validación: ", round(validacion$minutos, 1), " minutos.")
+}
+
+# 5. Informe (HTML y PDF) con la fecha de corte por defecto -----------------------
 estado <- system2("quarto", c("render", shQuote(here::here("informe", "trabajo-final.qmd"))))
 if (estado != 0) stop("Quarto no pudo renderizar el informe.")
 

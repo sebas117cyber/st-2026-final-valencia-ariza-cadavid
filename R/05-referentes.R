@@ -119,7 +119,8 @@ pronosticar_ets <- function(entrenamiento, h = 12, lambda = 0, intervalos = FALS
 #' SARIMA con intervenciones
 #'
 #' Regla de intervenciones en el origen móvil: una intervención entra al modelo
-#' solo si su mes ya pertenece al entrenamiento (mes <= t0). En los meses
+#' solo si su mes pertenece al entrenamiento (mes <= t0 y, con ventana fija,
+#' mes >= primer mes de la ventana). En los meses
 #' pronosticados, un atípico aditivo vale 0 y un cambio de nivel vale 1.
 #'
 #' @inheritParams pronosticar_ets
@@ -132,9 +133,12 @@ pronosticar_ets <- function(entrenamiento, h = 12, lambda = 0, intervalos = FALS
 pronosticar_sarima <- function(entrenamiento, h = 12, orden = c(0, 1, 1, 0, 0, 1),
                                lambda = 0, ao = character(), ls = character(),
                                covariable = NULL, intervalos = FALSE, R = 1000) {
+  # Con ventana fija, una intervención anterior al primer mes del entrenamiento
+  # sería una columna constante (0 si es AO, 1 si es LS) y se descarta.
+  primer_mes <- min(entrenamiento$mes)
   ultimo_mes <- max(entrenamiento$mes)
-  ao <- ao[tsibble::yearmonth(ao) <= ultimo_mes]
-  ls <- ls[tsibble::yearmonth(ls) <= ultimo_mes]
+  ao <- ao[tsibble::yearmonth(ao) >= primer_mes & tsibble::yearmonth(ao) <= ultimo_mes]
+  ls <- ls[tsibble::yearmonth(ls) > primer_mes & tsibble::yearmonth(ls) <= ultimo_mes]
   datos <- agregar_intervenciones(entrenamiento, ao, ls)
   regresores <- c(if (length(ao)) paste0("ao_", gsub("-", "", ao)),
                   if (length(ls)) paste0("ls_", gsub("-", "", ls)), covariable)

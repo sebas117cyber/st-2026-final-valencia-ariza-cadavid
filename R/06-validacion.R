@@ -95,7 +95,7 @@ validacion_origen_movil <- function(serie, pronosticadores, n0 = 96, N = NULL, h
 #' @param anio Año que se excluye (2020, por el aislamiento obligatorio).
 #' @param h Horizonte.
 excluir_origenes <- function(validacion, anio = 2020, h = 12) {
-  origenes <- unique(validacion$totales$mes_origen)
+  origenes <- tsibble::yearmonth(unique(validacion$totales$mes_origen))
   toca <- vapply(seq_along(origenes), function(i) {
     any(lubridate::year(as.Date(origenes[i] + seq_len(h))) == anio)
   }, logical(1))

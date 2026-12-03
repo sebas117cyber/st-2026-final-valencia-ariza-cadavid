@@ -222,3 +222,10 @@ test_that("SARIMA con covariable pronostica la covariable y la usa", {
   expect_true(all(is.finite(p$y_hat)))
   expect_false(isTRUE(all.equal(p$y_hat, pronosticar_sarima(s)$y_hat)))
 })
+
+test_that("el SARIMA descarta las intervenciones anteriores a la ventana de entrenamiento", {
+  s <- serie_simulada(130)
+  ventana <- s[31:126, ]          # empieza en julio de 2013: los atípicos de 2012 quedan fuera
+  p <- pronosticar_sarima(ventana, ao = c("2012-09", "2012-11"), ls = c("2013-07"))
+  expect_true(all(is.finite(p$y_hat)))
+})

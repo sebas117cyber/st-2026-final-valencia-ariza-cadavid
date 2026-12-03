@@ -1,6 +1,6 @@
 ---
 title: "Pronóstico del hurto mensual de automóviles en Medellín para la tarifa del seguro de hurto"
-subtitle: "Trabajo final, hito H4: marco teórico y solución hasta el diagnóstico. Series de tiempo univariadas (3009297), 2026-II. Prof. Juan Pablo Valencia Arango. Universidad Nacional de Colombia, sede Medellín"
+subtitle: "Trabajo final, hito H5: solución completa y validación. Series de tiempo univariadas (3009297), 2026-II. Prof. Juan Pablo Valencia Arango. Universidad Nacional de Colombia, sede Medellín"
 author:
   - Julián Esteban Ariza Caro
   - Andres Felipe Cadavid Sanguino
@@ -59,11 +59,17 @@ library(feasts)
 set.seed(20261118)
 options(OutDec = ",", knitr.kable.NA = "")
 
-for (f in c("02-limpieza.R", "03-modelos.R", "04-diagnostico.R")) {
+for (f in c("02-limpieza.R", "03-modelos.R", "04-diagnostico.R", "05-referentes.R",
+           "06-validacion.R")) {
   source(here::here("R", f), encoding = "UTF-8")
 }
+desempleo <- readr::read_csv(here::here("datos", "procesados", "desempleo_medellin_am.csv"),
+                             col_types = "cd") |>
+  mutate(mes = yearmonth(mes)) |>
+  as_tsibble(index = mes)
 serie <- leer_serie_procesada() |>
-  filter(mes <= yearmonth(params$fecha_corte))
+  filter(mes <= yearmonth(params$fecha_corte)) |>
+  unir_covariable(desempleo)
 participacion <- readr::read_csv(here::here("datos", "procesados", "participacion_municipios_autos.csv"),
                                  show_col_types = FALSE)
 fmt <- function(x, d = 0) format(round(x, d), big.mark = " ", decimal.mark = ",", nsmall = d)
@@ -318,7 +324,7 @@ La literatura revisada establece que, a un mes, los métodos con modelo superan 
 
 # Solución del problema
 
-Esta sección cubre los objetivos específicos 1 a 3. La identificación, la estimación y el diagnóstico usaron solo el entrenamiento inicial, de enero de 2011 a diciembre de 2018 (96 meses), para que ninguna decisión del modelo dependa de los meses que se pronostican en la validación.
+Esta sección cubre los objetivos específicos 1 a 4. La identificación, la estimación y el diagnóstico usaron solo el entrenamiento inicial, de enero de 2011 a diciembre de 2018 (96 meses), para que ninguna decisión del modelo dependa de los meses que se pronostican en la validación.
 
 ```{r datos-solucion}
 entrenamiento <- serie |> filter(mes <= yearmonth("2018-12"))
@@ -560,9 +566,221 @@ knitr::kable(tabla_diagnostico, digits = 3,
              col.names = c("Prueba", "H0", "Estadístico", "Grados de libertad", "Valor p"))
 ```
 
-**Versión con desempleo.** El objetivo 3 incluye la regresión con errores SARIMA que agrega la tasa de desempleo de Medellín y su área metropolitana. Esa versión no se estimó en esta entrega: la serie del DANE (trimestre móvil de la Gran Encuesta Integrada de Hogares) todavía no está integrada al repositorio y falta verificar su empalme entre 2011 y 2025. Se estimará con el orden del SARIMA elegido y los tres atípicos, agregando $x_t$ como regresor, y se diagnosticará con las mismas pruebas de la @tbl-diagnostico antes de la validación.
+**Versión con desempleo.** El objetivo 3 incluye la regresión con errores SARIMA que agrega $x_t$, la tasa de desocupación de Medellín y su área metropolitana [@dane2026]. La serie viene del anexo de la Gran Encuesta Integrada de Hogares publicado el 30 de noviembre de 2026, que trae la tasa por trimestre móvil desde enero–marzo de 2007, con los factores de expansión del marco 2018 aplicados a toda la serie, de modo que no hay que empalmar tramos. Cada trimestre móvil se asignó a su último mes: $x_t$ es la tasa de los meses $t-2$ a $t$. Como el DANE la publica un mes después, en la validación su valor en el origen se trata como conocido, una ventaja de un mes que favorece a esta versión.
+
+```{r desempleo}
+ajuste_x <- ajustar_sarima(entrenamiento_int, orden_elegido, c(reg_ao, "desempleo"))
+coef_x <- tidy(ajuste_x) |> filter(term == "desempleo")
+diag_x <- diagnostico_residuos(augment(ajuste_x)$.innov, K = elegido$K, rezagos = 24)
+correlacion_x <- cor(log(entrenamiento$hurtos), entrenamiento$desempleo)
+```
+
+```{r fig-desempleo, fig.cap = "Tasa de desocupación de Medellín y su área metropolitana por trimestre móvil (GEIH, DANE), fechada en el último mes del trimestre, y hurtos de automóviles en Medellín. La línea vertical marca el fin del entrenamiento inicial."}
+serie |>
+  as_tibble() |>
+  transmute(mes = as.Date(mes), `Hurtos por mes` = hurtos, `Desocupación (%)` = desempleo) |>
+  pivot_longer(-mes) |>
+  ggplot(aes(mes, value)) +
+  geom_line(colour = "grey30") +
+  geom_vline(xintercept = as.Date("2018-12-01"), linetype = "dashed", colour = "firebrick") +
+  facet_wrap(~name, ncol = 1, scales = "free_y") +
+  labs(x = NULL, y = NULL) +
+  theme_minimal()
+```
+
+En el entrenamiento, la correlación entre $\log y_t$ y $x_t$ es de `r fmt(correlacion_x, 2)`, pero los dos niveles bajan entre 2011 y 2014, así que esa correlación dice poco. En el modelo, que diferencia también el regresor, el coeficiente de $x_t$ es $`r fmt(coef_x$estimate, 4)`$ (error estándar de $`r fmt(coef_x$std.error, 4)`$, valor p de `r fmt(coef_x$p.value, 2)`): un punto más de desocupación `r ifelse(coef_x$estimate > 0, "aumenta", "reduce")` los hurtos del mes en un `r fmt(100 * abs(exp(coef_x$estimate) - 1), 1)` %. El AICc pasa de `r fmt(glance(ajuste_elegido)$AICc, 1)` a `r fmt(glance(ajuste_x)$AICc, 1)`, y los residuos pasan las mismas pruebas que los del modelo sin covariable (Ljung y Box con valor p de `r fmt(diag_x$valor_p[1], 2)`, Jarque y Bera de `r fmt(diag_x$valor_p[4], 2)`). `r ifelse(coef_x$p.value < 0.05, "Dentro de muestra el desempleo aporta información", "Dentro de muestra el desempleo no aporta información significativa")`; la validación decide con la prueba de Clark y West si mejora el pronóstico fuera de muestra, donde además hay que pronosticar $x_t$.
+
+## Validación (OE4)
+
+```{r validacion}
+validacion <- readRDS(here::here("datos", "procesados", "validacion.rds"))
+v_crec <- validacion$creciente
+nombres <- c(sarima = "SARIMA", sarima_desempleo = "SARIMA con desempleo",
+             holt_winters = "Holt–Winters", naive_estacional = "Naive estacional",
+             tendencia_lineal = "Tendencia lineal")
+refs <- c("holt_winters", "naive_estacional", "tendencia_lineal")
+criterio <- criterio_respuesta(v_crec, "sarima", refs, referentes_dm = "tendencia_lineal")
+mase_total <- resumen_validacion(v_crec)$total
+m <- setNames(mase_total$mase_total, mase_total$metodo)
+dm <- criterio$tabla
+p_dm <- setNames(dm$valor_p, dm$referente)
+error_factor <- v_crec$totales |>
+  group_by(metodo) |>
+  summarise(mae_F = mean(abs(S_hat - S) / M), sesgo = mean(S_hat - S), .groups = "drop")
+ef <- setNames(error_factor$mae_F, error_factor$metodo)
+# Sensibilidad: sin los orígenes cuyo horizonte toca 2020, y ventana fija de 96 meses
+v_sin2020 <- excluir_origenes(v_crec, 2020)
+v_fija <- validacion$fija
+sensibilidad <- list(`Creciente, 73 orígenes` = v_crec,
+                     `Creciente, sin 2020` = v_sin2020,
+                     `Fija de 96 meses, 73 orígenes` = v_fija,
+                     `Fija de 96 meses, sin 2020` = excluir_origenes(v_fija, 2020))
+tabla_sens <- purrr::imap_dfr(sensibilidad, function(v, nombre) {
+  cr <- criterio_respuesta(v, "sarima", refs, referentes_dm = "tendencia_lineal")
+  mt <- resumen_validacion(v)$total
+  tibble(Diseño = nombre, N = mt$N[1],
+         SARIMA = mt$mase_total[mt$metodo == "sarima"],
+         `Holt–Winters` = mt$mase_total[mt$metodo == "holt_winters"],
+         `Naive estacional` = mt$mase_total[mt$metodo == "naive_estacional"],
+         `Tendencia lineal` = mt$mase_total[mt$metodo == "tendencia_lineal"],
+         `p DM (tendencia)` = cr$tabla$valor_p[cr$tabla$referente == "tendencia_lineal"],
+         Respuesta = ifelse(cr$respuesta, "Sí", "No"))
+})
+sin2020 <- tabla_sens[2, ]
+cr_sin2020 <- criterio_respuesta(v_sin2020, "sarima", refs, referentes_dm = "tendencia_lineal")
+# Potencia: diferencia de MASE_S que DM detectaría con probabilidad 0,8 al 5 %
+dif_detectable <- function(fila) (qt(0.95, fila$N - 1) + qt(0.80, fila$N - 1)) * fila$ee /
+  sqrt((fila$N + 1 - 2 * 12 + 12 * 11 / fila$N) / fila$N)
+mde_naive <- dif_detectable(dm[dm$referente == "naive_estacional", ])
+cw <- cw_total(v_crec, "sarima", "sarima_desempleo")
+dm_naive_recta <- dm_total(v_crec, "naive_estacional", "tendencia_lineal")
+cobert <- cobertura(v_crec)
+# Tipo de intervalo para el pronóstico final: el de menor desviación media de la
+# cobertura nominal del SARIMA, en los meses y en el total, al 80 y al 95 %
+desvio <- cobert |>
+  filter(metodo == "sarima") |>
+  group_by(tipo) |>
+  summarise(desvio = mean(abs(cobertura - nivel / 100)), .groups = "drop")
+tipo_intervalo <- desvio$tipo[which.min(desvio$desvio)]
+cob_sar <- filter(cobert, metodo == "sarima")
+cob <- function(t, n, o) cob_sar$cobertura[cob_sar$tipo == t & cob_sar$nivel == n & cob_sar$objetivo == o]
+```
+
+**Respuesta.** Con el criterio fijado antes de correr la validación, la respuesta es **`r ifelse(criterio$respuesta, "afirmativa", "negativa")`**. En los 73 orígenes, el MASE del total de doce meses del SARIMA es `r fmt(m["sarima"], 3)`, el del naive estacional `r fmt(m["naive_estacional"], 3)`, el de Holt–Winters `r fmt(m["holt_winters"], 3)` y el de la tendencia lineal sobre totales `r fmt(m["tendencia_lineal"], 3)` (@tbl-validacion). El SARIMA reduce el MASE del total en un `r fmt(100 * (1 - m["sarima"] / m["tendencia_lineal"]))` % frente a la tendencia lineal, y Diebold y Mariano rechaza la igualdad de precisión frente a ella (valor p de `r fmt(p_dm["tendencia_lineal"], 3)`). Pero no supera al naive estacional, que repite el total de los doce meses anteriores: su MASE es `r fmt(m["naive_estacional"], 3)` frente a `r fmt(m["sarima"], 3)`, una diferencia que tampoco es significativa en ningún sentido (valor p de `r fmt(p_dm["naive_estacional"], 2)`). Para el área actuarial, la recomendación es dejar la tendencia lineal, que es claramente el peor de los cuatro métodos, y reemplazarla por el naive estacional, que es el más simple y tiene el mismo error que el SARIMA; frente a la tendencia lineal, el naive estacional también es más preciso según Diebold y Mariano (valor p de `r fmt(dm_naive_recta$valor_p, 3)`). El factor de tendencia del naive estacional siempre vale 1, y su error absoluto medio en el factor fue de `r fmt(ef["naive_estacional"], 3)`, frente a `r fmt(ef["sarima"], 3)` del SARIMA y `r fmt(ef["tendencia_lineal"], 3)` de la tendencia lineal.
+
+```{r}
+#| label: tbl-validacion
+#| tbl-cap: "MASE del total de doce meses en los 73 orígenes (ventana creciente) y prueba de Diebold y Mariano con corrección HLN del SARIMA frente a cada referente. $H_1$: el SARIMA es más preciso. La última columna es el error absoluto medio del factor de tendencia."
+mase_total |>
+  left_join(select(dm, metodo = referente, dm_hln, valor_p), by = "metodo") |>
+  left_join(select(error_factor, metodo, mae_F), by = "metodo") |>
+  mutate(orden = match(metodo, names(nombres)), metodo = nombres[metodo],
+         exige = ifelse(metodo == "Tendencia lineal", "Sí", ifelse(is.na(dm_hln), "", "No"))) |>
+  arrange(orden) |>
+  select(Método = metodo, `MASE del total` = mase_total, `DM*` = dm_hln, `Valor p` = valor_p,
+         `Rechazo exigido` = exige, `EAM del factor` = mae_F) |>
+  knitr::kable(digits = 3)
+```
+
+La diferencia entre el SARIMA y el naive estacional se concentra en 2020. Los orígenes de abril a agosto de 2020 incluyen en el entrenamiento la caída de abril, y el SARIMA, que actualiza el nivel con el MA(1), pronosticó totales entre 615 y 840 hurtos cuando se observaron más de 900. El naive estacional, en cambio, repite el total de los doce meses anteriores, en el que la caída de abril pesa un mes de doce. Al excluir los `r 73 - sin2020$N` orígenes cuyo horizonte toca 2020, el orden se invierte: el SARIMA tiene el menor MASE del total (`r fmt(sin2020$SARIMA, 3)`, frente a `r fmt(sin2020$"Naive estacional", 3)` del naive estacional) y la respuesta sería `r ifelse(cr_sin2020$respuesta, "afirmativa", "negativa")` (@tbl-sensibilidad). Con la ventana fija de 96 meses los resultados casi no cambian: el MASE del total del SARIMA es `r fmt(tabla_sens$SARIMA[3], 3)` y el del naive estacional `r fmt(tabla_sens$"Naive estacional"[3], 3)`. Esa sensibilidad a 2020 no cambia la respuesta, que se fijó sobre los 73 orígenes, pero sí indica que la ventaja del naive depende de un solo episodio. En 2024 ocurre lo contrario: el total cayó de unos 1 100 a unos 950 hurtos y los dos métodos sobrestimaron, el SARIMA algo más.
+
+```{r}
+#| label: tbl-sensibilidad
+#| tbl-cap: "Sensibilidad del MASE del total y de la respuesta a la ventana de estimación y a los orígenes cuyo horizonte incluye 2020. El valor p es el de Diebold y Mariano del SARIMA frente a la tendencia lineal."
+knitr::kable(tabla_sens, digits = 3)
+```
+
+```{r fig-curva-error, fig.cap = "Curva de error: MASE y RMSE por horizonte en los 73 orígenes, ventana creciente. La tendencia lineal no aparece porque solo pronostica el total."}
+resumen_validacion(v_crec)$horizontes |>
+  filter(metodo != "sarima_desempleo") |>
+  mutate(metodo = nombres[metodo]) |>
+  pivot_longer(c(mase, rmse), names_to = "medida", values_to = "valor") |>
+  mutate(medida = recode(medida, mase = "MASE", rmse = "RMSE (hurtos)")) |>
+  ggplot(aes(h, valor, colour = metodo)) +
+  geom_line() +
+  geom_point(size = 1) +
+  facet_wrap(~medida, scales = "free_y") +
+  scale_x_continuous(breaks = 1:12) +
+  scale_colour_manual(values = c("SARIMA" = "firebrick", "Holt–Winters" = "steelblue",
+                                 "Naive estacional" = "grey40")) +
+  labs(x = "Horizonte (meses)", y = NULL, colour = NULL) +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+```{r dm-horizontes}
+dm_h <- dm_horizontes(v_crec, "sarima", refs)
+rechazos_naive <- dm_h$h[dm_h$referente == "naive_estacional" & dm_h$valor_p < 0.05]
+rechazos_hw <- dm_h$h[dm_h$referente == "holt_winters" & dm_h$valor_p < 0.05]
+mh <- resumen_validacion(v_crec)$horizontes
+```
+
+**Curva de error.** Mes a mes, el SARIMA tiene el menor MASE y el menor RMSE en los doce horizontes (@fig-curva-error). Su MASE crece poco con el horizonte, de `r fmt(mh$mase[mh$metodo == "sarima" & mh$h == 1], 2)` a un mes a `r fmt(mh$mase[mh$metodo == "sarima" & mh$h == 12], 2)` a doce, como se espera de un nivel local que se actualiza despacio, y su RMSE se mantiene entre `r fmt(min(mh$rmse[mh$metodo == "sarima"]), 1)` y `r fmt(max(mh$rmse[mh$metodo == "sarima"]), 1)` hurtos. Frente al naive estacional, Diebold y Mariano por horizonte rechaza al 5 % en `r length(rechazos_naive)` de los 12 horizontes (h = `r paste(rechazos_naive, collapse = ", ")`) y frente a Holt–Winters en `r length(rechazos_hw)` (h = `r paste(rechazos_hw, collapse = ", ")`). El SARIMA es mejor para cada mes y no para el total porque los errores mensuales del naive se compensan al sumar: repetir el año anterior acierta el nivel del año aunque falle cada mes, y el total es lo que entra en la tarifa.
+
+**Potencia.** Con orígenes solapados, la prueba del total tiene poca potencia. Con el error estándar observado de la diferencia de pérdidas frente al naive estacional, Diebold y Mariano solo detectaría con probabilidad 0,8 una diferencia de MASE del total de unos `r fmt(mde_naive, 2)`, del orden de la mitad del propio MASE. La diferencia observada es de `r fmt(m["sarima"] - m["naive_estacional"], 3)`. Que no rechace frente al naive o a Holt–Winters no prueba que los métodos sean igual de precisos: la validación no tiene información para distinguirlos. Frente a la tendencia lineal la diferencia es grande y la prueba sí la detecta.
+
+```{r}
+#| label: tbl-cobertura
+#| tbl-cap: "Cobertura empírica de los intervalos al 80 y al 95 % en los 73 orígenes (ventana creciente). En los meses, la cobertura promedia los 12 horizontes. Entre paréntesis, el error estándar robusto al solapamiento de los orígenes."
+cobert |>
+  mutate(celda = paste0(fmt(cobertura, 3), " (", fmt(ee_robusto, 3), ")"),
+         columna = paste0(ifelse(objetivo == "mes", "Mes", "Total"), ", ", nivel, " %"),
+         orden = match(metodo, names(nombres)), metodo = nombres[metodo]) |>
+  arrange(orden) |>
+  select(Método = metodo, Intervalo = tipo, columna, celda) |>
+  pivot_wider(names_from = columna, values_from = celda) |>
+  select(Método, Intervalo, `Mes, 80 %`, `Mes, 95 %`, `Total, 80 %`, `Total, 95 %`) |>
+  knitr::kable(align = "llrrrr")
+```
+
+**Cobertura.** En los meses, los intervalos gaussianos del SARIMA cubren el `r fmt(100 * cob("gaussiano", 80, "mes"))` % al 80 % y el `r fmt(100 * cob("gaussiano", 95, "mes"))` % al 95 %, y los de bootstrap el `r fmt(100 * cob("bootstrap", 80, "mes"))` % y el `r fmt(100 * cob("bootstrap", 95, "mes"))` % (@tbl-cobertura). En el total, las coberturas al 80 % quedan por encima de lo nominal (`r fmt(100 * cob("gaussiano", 80, "total"))` y `r fmt(100 * cob("bootstrap", 80, "total"))` %), así que esos intervalos son algo anchos. Las diferencias frente al nivel nominal son de uno o dos errores estándar robustos, que para el total son mayores que el ingenuo $\sqrt{\alpha(1-\alpha)/N}$ porque orígenes vecinos caen dentro o fuera del intervalo juntos. Los intervalos por bootstrap quedan más cerca de lo nominal en promedio sobre las cuatro columnas, y son los que usa el pronóstico de la sección siguiente. El naive estacional cubre de más en los meses: su intervalo, construido con los errores de un año a otro, es demasiado ancho.
+
+**Desempleo.** El SARIMA con la tasa de desocupación como regresor tiene un MASE del total de `r fmt(m["sarima_desempleo"], 3)`, prácticamente igual al del SARIMA sin ella, y la prueba de Clark y West sobre el total no rechaza a favor del modelo con desempleo (estadístico de `r fmt(cw$estadistico, 2)`, valor p de `r fmt(cw$valor_p, 2)`). Tampoco rechaza en ninguno de los horizontes mensuales. La covariable no mejora el pronóstico, aun con la ventaja de conocer su valor en el origen, así que el modelo que se entrega no la usa.
+
+## Pronóstico con la fecha de corte
+
+Aunque la respuesta es negativa, el SARIMA tiene el menor error mes a mes y se reporta su pronóstico, que es el que entrega la aplicación del objetivo 5; el factor de tendencia del naive estacional es 1 por construcción.
+
+```{r pronostico}
+corte <- yearmonth(params$fecha_corte)
+datos_corte <- agregar_intervenciones(serie, ao = meses_ao)
+ajuste_corte <- ajustar_sarima(datos_corte, orden_elegido, reg_ao)
+futuro <- new_data(serie, n = params$horizonte) |> agregar_intervenciones(ao = meses_ao)
+y_hat_corte <- forecast(ajuste_corte, new_data = futuro)$.mean
+set.seed(20261203)
+intervalos_corte <- intervalos_simulados(ajuste_corte, futuro, R = 5000)
+M_corte <- sum(tail(serie$hurtos, 12))
+S_corte <- sum(y_hat_corte)
+iv_total <- filter(intervalos_corte, objetivo == "total", tipo == tipo_intervalo)
+coef_corte <- tidy(ajuste_corte)
+```
+
+Con los datos hasta `r mes_texto(corte)` se reestimó el SARIMA(0,1,1)(0,0,1)~12~ con los tres atípicos de 2012, sin cambiar su especificación ($\hat\theta_1 = `r fmt(coef_corte$estimate[1], 3)`$, $\hat\Theta_1 = `r fmt(coef_corte$estimate[2], 3)`$). Para los doce meses siguientes pronostica `r fmt(S_corte)` hurtos, frente a `r fmt(M_corte)` en los doce meses anteriores: el factor de tendencia es $\hat F = `r fmt(S_corte / M_corte, 3)`$, con intervalo al 95 % de `r fmt(iv_total$inf[iv_total$nivel == 95] / M_corte, 2)` a `r fmt(iv_total$sup[iv_total$nivel == 95] / M_corte, 2)` (@tbl-pronostico y @fig-pronostico). Los intervalos son `r ifelse(tipo_intervalo == "gaussiano", "gaussianos", "por bootstrap")`, de `r fmt(5000)` trayectorias simuladas, porque fueron los de mejor cobertura en la validación; no incluyen la incertidumbre de los parámetros.
+
+```{r}
+#| label: tbl-pronostico
+#| tbl-cap: "Pronóstico del SARIMA elegido para los doce meses siguientes a la fecha de corte, con intervalos al 80 y 95 %"
+iv_mes <- intervalos_corte |>
+  filter(tipo == tipo_intervalo) |>
+  mutate(h = ifelse(objetivo == "total", 13L, h)) |>
+  pivot_wider(id_cols = h, names_from = nivel, values_from = c(inf, sup))
+tibble(h = 1:13,
+       Periodo = c(format(futuro$mes), "Total de 12 meses"),
+       Pronóstico = c(y_hat_corte, S_corte)) |>
+  left_join(iv_mes, by = "h") |>
+  bind_rows(tibble(h = 14, Periodo = "Factor de tendencia", Pronóstico = S_corte / M_corte,
+                   inf_80 = iv_total$inf[iv_total$nivel == 80] / M_corte,
+                   sup_80 = iv_total$sup[iv_total$nivel == 80] / M_corte,
+                   inf_95 = iv_total$inf[iv_total$nivel == 95] / M_corte,
+                   sup_95 = iv_total$sup[iv_total$nivel == 95] / M_corte)) |>
+  mutate(across(c(Pronóstico, inf_80, sup_80, inf_95, sup_95),
+                ~ ifelse(h == 14, fmt(.x, 3), fmt(.x, 0)))) |>
+  select(Periodo, Pronóstico, `80 % inf.` = inf_80, `80 % sup.` = sup_80,
+         `95 % inf.` = inf_95, `95 % sup.` = sup_95) |>
+  knitr::kable(align = "lrrrrr")
+```
+
+```{r fig-pronostico, fig.cap = "Hurtos mensuales desde 2022 y pronóstico del SARIMA elegido para los doce meses siguientes a la fecha de corte, con intervalos al 80 y 95 %."}
+bandas <- intervalos_corte |>
+  filter(tipo == tipo_intervalo, objetivo == "mes") |>
+  mutate(mes = as.Date(futuro$mes[h]))
+ggplot() +
+  geom_ribbon(data = filter(bandas, nivel == 95), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.2) +
+  geom_ribbon(data = filter(bandas, nivel == 80), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.35) +
+  geom_line(data = filter(as_tibble(serie), mes >= yearmonth("2022-01")) |> mutate(mes = as.Date(mes)),
+            aes(mes, hurtos), colour = "grey30") +
+  geom_line(data = tibble(mes = as.Date(futuro$mes), y = y_hat_corte), aes(mes, y), colour = "steelblue4") +
+  labs(x = NULL, y = "Hurtos por mes") +
+  theme_minimal()
+```
 
 # Referencias
 
 ::: {#refs}
 :::
+
+# Información de la sesión
+
+```{r sesion, echo = TRUE, comment = ""}
+sessionInfo()
+```
