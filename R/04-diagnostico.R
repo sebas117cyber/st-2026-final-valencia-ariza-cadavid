@@ -1,7 +1,6 @@
 # 04-diagnostico.R -------------------------------------------------------------
 # Pruebas de raíz unitaria (OE2) y diagnóstico de residuos (OE3).
-# Usa urca y tseries solo donde fable/feasts no tienen la prueba, y la función
-# jarque_bera() de R/util-evaluacion.R.
+# Usa urca y tseries solo donde fable/feasts no tienen la prueba.
 # ------------------------------------------------------------------------------
 
 #' Pruebas ADF, PP y KPSS de una serie
@@ -51,6 +50,37 @@ prueba_ocsb <- function(x, frecuencia = 12) {
   )
 }
 
+#' Prueba de Zivot y Andrews de raíz unitaria con un quiebre
+#'
+#' Zivot y Andrews (1992), con urca::ur.za(). H0: raíz unitaria sin quiebre;
+#' H1: estacionaria con un cambio de nivel en una fecha desconocida, que la
+#' prueba estima. Sirve de contraste a ADF y PP, que pierden potencia con los
+#' cambios de nivel de 2014 y 2017. Valor crítico al 5 % de Zivot y Andrews.
+#'
+#' @param x Vector numérico (sin NA).
+#' @param rezagos Rezagos aumentados. ur.za() no los elige; por defecto (NULL) se
+#'   usan los que elige por AIC el ADF de pruebas_raiz_unitaria() (máximo 12).
+#' @param modelo "intercept" (cambio de nivel), "trend" o "both".
+#' @return tibble de una fila con las columnas de pruebas_raiz_unitaria() más
+#'   `rezagos` y `quiebre`, la posición estimada del quiebre en x.
+prueba_zivot_andrews <- function(x, rezagos = NULL, modelo = "intercept") {
+  if (is.null(rezagos)) {
+    adf <- urca::ur.df(x, type = "drift", lags = 12, selectlags = "AIC")
+    rezagos <- sum(grepl("^z\\.diff\\.lag", rownames(adf@testreg$coefficients)))
+  }
+  za <- urca::ur.za(x, model = modelo, lag = rezagos)
+  tibble::tibble(
+    prueba        = "Zivot-Andrews",
+    h0            = "Raíz unitaria sin quiebre",
+    estadistico   = unname(za@teststat),
+    valor_critico = unname(za@cval[2]),
+    valor_p       = NA_real_,
+    rechaza_h0    = unname(za@teststat < za@cval[2]),
+    rezagos       = as.integer(rezagos),
+    quiebre       = as.integer(za@bpoint)
+  )
+}
+
 #' Fuerza estacional de la descomposición STL y número de diferencias estacionales
 #'
 #' @param serie tsibble mensual.
@@ -72,14 +102,15 @@ diagnostico_residuos <- function(e, K, rezagos = 24) {
   lb <- stats::Box.test(e, lag = rezagos, type = "Ljung-Box", fitdf = K)
   ml <- stats::Box.test(e^2, lag = rezagos, type = "Ljung-Box")
   sw <- stats::shapiro.test(e)
-  jb <- jarque_bera(e)
+  jb <- tseries::jarque.bera.test(e)
   tibble::tibble(
     prueba      = c("Ljung-Box", "McLeod-Li", "Shapiro-Wilk", "Jarque-Bera"),
     h0          = c("Residuos incorrelacionados", "Residuos al cuadrado incorrelacionados",
                     "Normalidad", "Normalidad"),
-    estadistico = c(unname(lb$statistic), unname(ml$statistic), unname(sw$statistic), jb$estadistico),
+    estadistico = c(unname(lb$statistic), unname(ml$statistic), unname(sw$statistic),
+                    unname(jb$statistic)),
     gl          = c(rezagos - K, rezagos, NA, 2),
-    valor_p     = c(lb$p.value, ml$p.value, sw$p.value, jb$p_value)
+    valor_p     = c(lb$p.value, ml$p.value, sw$p.value, jb$p.value)
   )
 }
 

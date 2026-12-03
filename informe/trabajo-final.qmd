@@ -71,7 +71,7 @@ library(feasts)
 set.seed(20261118)
 options(OutDec = ",", knitr.kable.NA = "")
 
-for (f in c("02-limpieza.R", "03-modelos.R", "util-evaluacion.R", "04-diagnostico.R")) {
+for (f in c("02-limpieza.R", "03-modelos.R", "04-diagnostico.R")) {
   source(here::here("R", f), encoding = "UTF-8")
 }
 serie <- leer_serie_procesada() |>
@@ -411,15 +411,21 @@ log_corregido <- log_entrenamiento -
   as.numeric(as.matrix(as_tibble(entrenamiento_int)[, omega_ao$term]) %*% omega_ao$estimate)
 raiz_corregida <- pruebas_raiz_unitaria(log_corregido)
 ocsb <- prueba_ocsb(log_entrenamiento)
+za <- prueba_zivot_andrews(log_entrenamiento)
+mes_quiebre <- mes_texto(entrenamiento$mes[za$quiebre])
+# Sensibilidad de Zivot-Andrews al número de rezagos, que ur.za() no elige
+za_rezagos <- purrr::map_dfr(0:6, \(l) prueba_zivot_andrews(log_entrenamiento, rezagos = l))
+quiebres_za <- unique(entrenamiento$mes[za_rezagos$quiebre])
 tabla_raiz <- bind_rows(
   pruebas_raiz_unitaria(log_entrenamiento) |> mutate(serie = "log y", .before = 1),
   raiz_corregida |> mutate(serie = "log y corregido por atípicos", .before = 1),
   pruebas_raiz_unitaria(diff(log_entrenamiento)) |> mutate(serie = "∇ log y", .before = 1),
+  za |> select(-rezagos, -quiebre) |> mutate(serie = "log y", .before = 1),
   ocsb |> mutate(serie = "log y", .before = 1)
 )
 ```
 
-La @tbl-raiz reúne las pruebas de raíz unitaria. En el nivel del logaritmo, ADF no rechaza la raíz unitaria ($t_{\text{ADF}} = `r fmt(tabla_raiz$estadistico[1], 2)`$, frente a un valor crítico de $-2{,}89$) y KPSS rechaza la estacionariedad, pero PP sí rechaza la raíz unitaria. Como los cambios de nivel y los atípicos no modelados distorsionan estas pruebas [@perron1989], se repitieron sobre el logaritmo corregido por los tres atípicos de 2012, con sus efectos estimados en la iteración 3 de la @tbl-iteraciones. En esa serie las tres pruebas coinciden: ADF ($t_{\text{ADF}} = `r fmt(raiz_corregida$estadistico[1], 2)`$) y PP `r ifelse(raiz_corregida$rechaza_h0[2], 'rechazan', 'no rechazan')` la raíz unitaria y KPSS `r ifelse(raiz_corregida$rechaza_h0[3], 'rechaza', 'no rechaza')` la estacionariedad, de modo que el rechazo de PP en la serie original se debía a los atípicos. En la primera diferencia las tres pruebas indican estacionariedad. Se tomó $d = 1$. Para la parte estacional, la prueba OCSB `r ifelse(ocsb$rechaza_h0, 'rechaza', 'no rechaza')` la raíz unitaria estacional ($`r fmt(ocsb$estadistico, 2)`$, frente a un valor crítico de $`r fmt(ocsb$valor_critico, 2)`$), y la fuerza estacional, $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, queda lejos del umbral de 0,64; las dos coinciden en no tomar diferencia estacional ($D = 0$).
+La @tbl-raiz reúne las pruebas de raíz unitaria. En el nivel del logaritmo, ADF no rechaza la raíz unitaria ($t_{\text{ADF}} = `r fmt(tabla_raiz$estadistico[1], 2)`$, frente a un valor crítico de $-2{,}89$) y KPSS rechaza la estacionariedad, pero PP sí rechaza la raíz unitaria. Como los cambios de nivel y los atípicos no modelados distorsionan estas pruebas [@perron1989], se repitieron sobre el logaritmo corregido por los tres atípicos de 2012, con sus efectos estimados en la iteración 3 de la @tbl-iteraciones. En esa serie las tres pruebas coinciden: ADF ($t_{\text{ADF}} = `r fmt(raiz_corregida$estadistico[1], 2)`$) y PP `r ifelse(raiz_corregida$rechaza_h0[2], 'rechazan', 'no rechazan')` la raíz unitaria y KPSS `r ifelse(raiz_corregida$rechaza_h0[3], 'rechaza', 'no rechaza')` la estacionariedad, de modo que el rechazo de PP en la serie original se debía a los atípicos. La prueba de @zivot1992, que admite un cambio de nivel en una fecha que ella misma estima, `r ifelse(za$rechaza_h0, "rechaza", "no rechaza")` la raíz unitaria con `r za$rezagos` rezagos, los mismos que elige el ADF ($`r fmt(za$estadistico, 3)`$, frente a un valor crítico de $`r fmt(za$valor_critico, 2)`$; quiebre estimado en `r mes_quiebre`). El resultado depende de los rezagos: con entre 0 y 6 rechaza en `r sum(za_rezagos$rechaza_h0)` de 7 casos, `r ifelse(length(quiebres_za) == 1, paste("y el quiebre siempre cae en", mes_quiebre), "y la fecha del quiebre cambia")`. Así, la prueba no descarta que la persistencia del nivel se deba a un cambio de nivel alrededor de la integración de registros de 2017 [@rodriguez2018], aunque el cambio de nivel en enero de 2017 no mejoró el AICc (@tbl-iteraciones). En la primera diferencia las tres pruebas indican estacionariedad. Se tomó $d = 1$. Para la parte estacional, la prueba OCSB `r ifelse(ocsb$rechaza_h0, 'rechaza', 'no rechaza')` la raíz unitaria estacional ($`r fmt(ocsb$estadistico, 2)`$, frente a un valor crítico de $`r fmt(ocsb$valor_critico, 2)`$), y la fuerza estacional, $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, queda lejos del umbral de 0,64; las dos coinciden en no tomar diferencia estacional ($D = 0$).
 
 ```{r}
 #| label: tbl-raiz
