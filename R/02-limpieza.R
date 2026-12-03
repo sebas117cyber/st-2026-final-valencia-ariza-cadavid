@@ -49,6 +49,30 @@ construir_serie_mensual <- function(registros, municipio = "Medellín (CT)",
     tsibble::as_tsibble(index = mes)
 }
 
+#' Municipios del Valle de Aburrá, escritos como en la fuente
+municipios_valle_aburra <- c("Medellín (CT)", "Bello", "Itagui", "Envigado", "Sabaneta",
+                             "La Estrella", "Caldas", "Copacabana", "Girardota", "Barbosa")
+
+#' Participación de cada municipio en los hurtos del departamento
+#'
+#' Justifica la elección de la serie: cuánto de los hurtos de Antioquia ocurre
+#' en cada municipio durante el periodo de la muestra.
+#'
+#' @inheritParams construir_serie_mensual
+#' @return tibble ordenado de mayor a menor con municipio, hurtos, proporcion
+#'   (sobre el total del departamento) y valle_aburra (lógico).
+participacion_municipios <- function(registros, tipo = "AUTOMOTORES",
+                                     desde = "2011-01", hasta = "2025-12") {
+  mes <- tsibble::yearmonth(registros$fecha_hecho)
+  registros |>
+    dplyr::filter(grepl(tipo, tipo_de_hurto, fixed = TRUE),
+                  mes >= tsibble::yearmonth(desde), mes <= tsibble::yearmonth(hasta)) |>
+    dplyr::count(municipio, wt = cantidad, name = "hurtos") |>
+    dplyr::mutate(proporcion = hurtos / sum(hurtos),
+                  valle_aburra = municipio %in% municipios_valle_aburra) |>
+    dplyr::arrange(dplyr::desc(hurtos))
+}
+
 #' Escribe la serie procesada en datos/procesados/
 #'
 #' @param serie tsibble de construir_serie_mensual().
