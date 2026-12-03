@@ -36,3 +36,23 @@ test_that("guardar y leer la serie la devuelve igual", {
   guardar_serie(s, ruta)
   expect_equal(leer_serie_procesada(ruta)$hurtos, s$hurtos)
 })
+
+test_that("lee la tasa de desempleo de Medellín A.M. del anexo versionado y la fecha por el último mes del trimestre", {
+  d <- leer_desempleo_geih(here::here("datos", "crudos", "anex-GEIH-oct2026.xlsx"))
+  expect_s3_class(d, "tbl_ts")
+  expect_equal(range(d$mes), tsibble::yearmonth(c("2007-03", "2026-10")))
+  expect_false(anyNA(d$desempleo))
+  expect_equal(nrow(d), 236)
+  # agosto a octubre de 2026, según el anexo publicado el 30 de noviembre de 2026
+  expect_equal(d$desempleo[d$mes == tsibble::yearmonth("2026-10")], 7.4254, tolerance = 1e-4)
+  expect_error(leer_desempleo_geih(here::here("datos", "crudos", "anex-GEIH-oct2026.xlsx"),
+                                   ciudad = "Ciudad inexistente"), "única fila")
+})
+
+test_that("unir la covariable falla si falta algún mes", {
+  s <- construir_serie_mensual(registros_prueba, desde = "2011-01", hasta = "2011-04")
+  x <- tsibble::tsibble(mes = tsibble::yearmonth("2011-01") + 0:2, desempleo = 1:3, index = mes)
+  expect_error(unir_covariable(s, x), "1 meses")
+  x4 <- tsibble::tsibble(mes = tsibble::yearmonth("2011-01") + 0:5, desempleo = 1:6, index = mes)
+  expect_equal(unir_covariable(s, x4)$desempleo, 1:4)
+})

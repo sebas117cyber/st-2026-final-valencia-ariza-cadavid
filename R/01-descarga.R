@@ -50,3 +50,23 @@ comparar_descargas <- function(ruta_nueva, ruta_base) {
                    by = "mes", suffix = c("_nueva", "_base")) |>
     dplyr::filter(is.na(n_nueva) | is.na(n_base) | n_nueva != n_base)
 }
+
+#' Descarga el anexo mensual de mercado laboral de la GEIH (DANE)
+#'
+#' El anexo trae, en la hoja "Total 23 ciudades A.M. Trim", la tasa de
+#' desocupación por trimestre móvil de cada ciudad y área metropolitana desde
+#' 2007, con los factores de expansión del marco 2018. El pipeline usa por
+#' defecto la copia versionada (anex-GEIH-oct2026.xlsx, publicada el 30 de
+#' noviembre de 2026).
+#'
+#' @param publicacion Mes de publicación en el nombre del archivo, p. ej. "oct2026".
+#' @param dir_salida Carpeta donde se guarda el archivo.
+#' @return Ruta del archivo escrito (invisible).
+descargar_anexo_geih <- function(publicacion, dir_salida = here::here("datos", "crudos")) {
+  archivo <- sprintf("anex-GEIH-%s.xlsx", publicacion)
+  dir.create(dir_salida, recursive = TRUE, showWarnings = FALSE)
+  ruta <- file.path(dir_salida, archivo)
+  utils::download.file(paste0("https://www.dane.gov.co/files/operaciones/GEIH/", archivo),
+                       ruta, mode = "wb", quiet = TRUE)
+  invisible(ruta)
+}

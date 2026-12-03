@@ -121,3 +121,111 @@ test_that("SARIMA y ETS devuelven 12 pronósticos positivos y el SARIMA aplica l
   p_g <- pronosticar_sarima(s, lambda = function(y) 0.5)
   expect_true(all(is.finite(p_g$y_hat)))
 })
+
+test_that("la ventana fija entrena siempre con n0 meses y conserva los escaladores", {
+  s <- serie_simulada(150)
+  largo <- function(ent) list(y_hat = rep(nrow(ent), 12), S_hat = 12 * nrow(ent))
+  v_fija <- validacion_origen_movil(s, list(largo = largo), n0 = 96, ventana = "fija")
+  v_crec <- validacion_origen_movil(s, list(largo = largo), n0 = 96)
+  expect_true(all(v_fija$totales$S_hat == 12 * 96))
+  expect_equal(v_crec$totales$S_hat, 12 * v_crec$totales$t0)
+  expect_equal(v_fija$totales$q_S, v_crec$totales$q_S)
+  expect_equal(v_fija$ventana, "fija")
+})
+
+test_that("se excluyen los orígenes de enero de 2019 a noviembre de 2020", {
+  s <- serie_simulada(180)
+  v <- validacion_origen_movil(s, list(naive = pronosticar_naive_estacional))
+  v2 <- excluir_origenes(v, 2020)
+  quitados <- setdiff(v$totales$mes_origen, v2$totales$mes_origen)
+  expect_equal(length(quitados), 23)
+  expect_equal(range(quitados), tsibble::yearmonth(c("2019-01", "2020-11")))
+  expect_equal(nrow(v2$horizontes), 12 * (73 - 23))
+})
+
+test_that("los intervalos simulados están ordenados y la cobertura cuenta bien", {
+  s <- serie_simulada(110)
+  p <- pronosticar_sarima(s, intervalos = TRUE, R = 300)
+  iv <- p$intervalos
+  expect_setequal(unique(iv$tipo), c("gaussiano", "bootstrap"))
+  expect_equal(nrow(iv), 2 * 2 * 13)
+  expect_true(all(iv$inf < iv$sup))
+  # el intervalo del 95 % contiene al del 80 %
+  a <- dplyr::filter(iv, nivel == 80); b <- dplyr::filter(iv, nivel == 95)
+  expect_true(all(b$inf <= a$inf & a$sup <= b$sup))
+  # el total queda dentro del intervalo del total, no del de un mes
+  tot <- dplyr::filter(iv, objetivo == "total")
+  expect_true(all(tot$inf > 5 * max(p$y_hat)))
+  expect_length(pronosticar_naive_estacional(s, intervalos = TRUE, R = 200)$intervalos$inf, 52)
+  # cobertura con intervalos fijos conocidos
+  fijo <- function(ent) {
+    t0 <- nrow(ent)
+    y <- s$hurtos[t0 + 1:12]
+    iv <- tibble::tibble(tipo = "gaussiano", nivel = 95, objetivo = c(rep("mes", 12), "total"),
+                         h = c(1:12, NA), inf = c(y - c(1, rep(-1, 11)), -Inf), sup = c(y + 1, Inf))
+    list(y_hat = y, S_hat = sum(y), intervalos = iv)
+  }
+  v <- validacion_origen_movil(s, list(fijo = fijo), n0 = 96, N = 2)
+  cb <- cobertura(v, por_horizonte = TRUE)
+  expect_equal(cb$cobertura[cb$objetivo == "mes" & cb$h == 1], 1)
+  expect_equal(cb$cobertura[cb$objetivo == "mes" & cb$h == 2], 0)
+  expect_equal(cb$cobertura[cb$objetivo == "total"], 1)
+  expect_equal(cobertura(v)$cobertura[cobertura(v)$objetivo == "mes"], 1 / 12)
+})
+
+test_that("el criterio (b) exige el rechazo de DM solo frente a los referentes indicados", {
+  s <- serie_simulada(180)
+  casi <- function(ent) {
+    t0 <- nrow(ent)
+    y_hat <- s$hurtos[t0 + 1:12] + 1
+    list(y_hat = y_hat, S_hat = sum(y_hat))
+  }
+  # un rival apenas peor y ruidoso: mayor MASE, pero DM no rechaza
+  set.seed(4)
+  ruido <- rnorm(180, 0.03, 0.4)
+  rival <- function(ent) {
+    t0 <- nrow(ent)
+    y_hat <- s$hurtos[t0 + 1:12] + 1 + ruido[t0]
+    list(y_hat = y_hat, S_hat = sum(y_hat))
+  }
+  v <- validacion_origen_movil(s, list(bueno = casi, rival = rival,
+                                       recta = pronosticar_recta_totales))
+  a <- criterio_respuesta(v, "bueno", c("rival", "recta"))
+  b <- criterio_respuesta(v, "bueno", c("rival", "recta"), referentes_dm = "recta")
+  expect_true(all(a$tabla$menor_mase))
+  expect_false(a$respuesta)
+  expect_true(b$respuesta)
+  expect_error(criterio_respuesta(v, "bueno", "recta", referentes_dm = "otro"))
+})
+
+test_that("DM por horizonte da una prueba por referente y horizonte", {
+  s <- serie_simulada(180)
+  v <- validacion_origen_movil(s, list(naive = pronosticar_naive_estacional,
+                                       recta = pronosticar_recta_totales,
+                                       ruido = function(ent) {
+                                         y_hat <- s$hurtos[nrow(ent) + 1:12] + rnorm(12, 0, 5)
+                                         list(y_hat = y_hat, S_hat = sum(y_hat))
+                                       }))
+  d <- dm_horizontes(v, "ruido", c("naive", "recta"))
+  expect_equal(nrow(d), 12)              # la recta no tiene pronóstico mensual
+  expect_equal(d$h, 1:12)
+  expect_true(all(d$valor_p < 0.05))
+})
+
+test_that("SARIMA con covariable pronostica la covariable y la usa", {
+  s <- serie_simulada(110)
+  set.seed(3)
+  s$x <- cumsum(rnorm(110))
+  s$hurtos <- round(s$hurtos * exp(0.05 * s$x))
+  p <- pronosticar_sarima(s, covariable = "x")
+  expect_length(p$y_hat, 12)
+  expect_true(all(is.finite(p$y_hat)))
+  expect_false(isTRUE(all.equal(p$y_hat, pronosticar_sarima(s)$y_hat)))
+})
+
+test_that("el SARIMA descarta las intervenciones anteriores a la ventana de entrenamiento", {
+  s <- serie_simulada(130)
+  ventana <- s[31:126, ]          # empieza en julio de 2013: los atípicos de 2012 quedan fuera
+  p <- pronosticar_sarima(ventana, ao = c("2012-09", "2012-11"), ls = c("2013-07"))
+  expect_true(all(is.finite(p$y_hat)))
+})

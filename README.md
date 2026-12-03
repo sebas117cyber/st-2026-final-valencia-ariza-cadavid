@@ -23,9 +23,14 @@ Si `quarto` no está en el PATH de R, defina `QUARTO_R` o renderice a mano con
 ## Ejecución
 
 ```sh
-Rscript ejecutar-todo.R              # serie procesada, pruebas e informe (HTML y PDF)
+Rscript ejecutar-todo.R              # serie procesada, pruebas, validación (si falta) e informe
 Rscript ejecutar-todo.R --descargar  # además baja una copia nueva y la compara
+Rscript ejecutar-todo.R --validar    # vuelve a correr la validación de origen móvil
 ```
+
+La validación (73 orígenes, cinco métodos, ventanas creciente y fija, 1000
+trayectorias por intervalo) tarda unos 15 minutos y se guarda en
+`datos/procesados/validacion.rds`; el informe lee ese archivo.
 
 ## Estructura
 
@@ -34,15 +39,16 @@ Rscript ejecutar-todo.R --descargar  # además baja una copia nueva y la compara
 ├── renv.lock               entorno declarado
 ├── ejecutar-todo.R         script maestro
 ├── datos/
-│   ├── crudos/             registros descargados de datos.gov.co, sin tocar
+│   ├── crudos/             registros de datos.gov.co y anexo GEIH del DANE, sin tocar
 │   └── procesados/         series que produce el código, nunca editadas a mano
 ├── R/
 │   ├── 01-descarga.R       descarga desde la API de datos.gov.co
-│   ├── 02-limpieza.R       registros → serie mensual
+│   ├── 02-limpieza.R       registros → serie mensual; lectura del desempleo
 │   ├── 03-modelos.R        intervenciones, rejilla SARIMA y regla de selección
 │   ├── 04-diagnostico.R    raíz unitaria y diagnóstico de residuos
 │   ├── 05-referentes.R     pronosticadores: SARIMA, Holt-Winters (ETS), naive estacional, recta sobre totales
-│   ├── 06-validacion.R     origen móvil, MASE, Diebold-Mariano (HLN) y Clark-West
+│   ├── 06-validacion.R     origen móvil, MASE, cobertura, Diebold-Mariano (HLN) y Clark-West
+│   ├── 07-correr-validacion.R  pronosticadores del diseño y corrida de la validación
 │   └── util-*.R            funciones de los talleres del curso
 ├── tests/testthat/         pruebas de las funciones propias
 ├── exploratorio/           análisis exploratorio por municipio
@@ -59,3 +65,8 @@ departamento de Antioquia*, datos abiertos, conjunto
 La copia versionada es del 30 de septiembre de 2026 y tiene 144 040 registros.
 La serie del trabajo son los hurtos de automóviles en Medellín de enero de 2011 a
 diciembre de 2025: 180 meses y 17 466 hurtos.
+
+Covariable: DANE, Gran Encuesta Integrada de Hogares, anexo de mercado laboral
+de octubre de 2026 (`anex-GEIH-oct2026.xlsx`, publicado el 30 de noviembre de
+2026), hoja *Total 23 ciudades A.M. Trim*: tasa de desocupación de Medellín A.M.
+por trimestre móvil desde enero–marzo de 2007.

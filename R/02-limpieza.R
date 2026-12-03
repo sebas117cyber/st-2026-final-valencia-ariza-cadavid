@@ -96,3 +96,42 @@ leer_serie_procesada <- function(ruta = here::here("datos", "procesados",
     dplyr::mutate(mes = tsibble::yearmonth(mes)) |>
     tsibble::as_tsibble(index = mes)
 }
+
+#' Tasa de desocupación de una ciudad por trimestre móvil, desde el anexo de la GEIH
+#'
+#' Cada columna de la hoja es un trimestre móvil; la primera es enero a marzo
+#' de 2007. El valor se asigna al último mes del trimestre: el de marzo de 2007
+#' es la tasa de enero a marzo de 2007.
+#'
+#' @param ruta Ruta del anexo (xlsx) del DANE.
+#' @param ciudad Rótulo de la ciudad en la primera columna de la hoja.
+#' @param hoja Hoja con las 23 ciudades por trimestre móvil.
+#' @return tsibble mensual con `mes` y `desempleo` (en porcentaje).
+leer_desempleo_geih <- function(ruta, ciudad = "Medellín A.M.",
+                                hoja = "Total 23 ciudades A.M. Trim") {
+  d <- readxl::read_excel(ruta, sheet = hoja, col_names = FALSE, .name_repair = "minimal")
+  rotulos <- trimws(d[[1]])
+  inicio <- which(rotulos == ciudad)
+  if (length(inicio) != 1) stop("No se encontró una única fila con la ciudad '", ciudad, "'.", call. = FALSE)
+  fila_td <- inicio + which(startsWith(rotulos[-seq_len(inicio)], "Tasa de Desocupación"))[1]
+  periodos <- unlist(d[inicio + 3, -1])
+  if (!identical(unname(periodos[1]), "Ene - Mar")) {
+    stop("La primera columna de datos no es el trimestre enero a marzo.", call. = FALSE)
+  }
+  td <- suppressWarnings(as.numeric(unlist(d[fila_td, -1])))
+  td <- td[!is.na(periodos)]
+  tsibble::tsibble(mes = tsibble::yearmonth("2007-03") + seq_along(td) - 1,
+                   desempleo = td, index = mes)
+}
+
+#' Une la serie de hurtos con la covariable
+#'
+#' @param serie tsibble de hurtos.
+#' @param covariable tsibble con `mes` y la covariable.
+#' @return La serie de hurtos con la columna de la covariable; error si falta algún mes.
+unir_covariable <- function(serie, covariable) {
+  unida <- dplyr::left_join(serie, tibble::as_tibble(covariable), by = "mes")
+  faltan <- unida$mes[!stats::complete.cases(tibble::as_tibble(unida))]
+  if (length(faltan)) stop("La covariable no cubre ", length(faltan), " meses de la serie.", call. = FALSE)
+  unida
+}
