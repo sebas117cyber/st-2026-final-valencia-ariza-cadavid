@@ -117,7 +117,9 @@ Si la respuesta es afirmativa, el área actuarial puede reemplazar el factor de 
 
 La métrica que decide la respuesta es el MASE del total de los doce meses siguientes, porque ese total es la cantidad que entra en la tarifa como factor de tendencia. Su escalador es el error absoluto medio, en la muestra de entrenamiento, del naive estacional del total, que repite el total de los doce meses anteriores. El MASE y el RMSE por horizonte, de 1 a 12 meses, son complementarios. Se utiliza el MASE porque, a diferencia del MAPE, no se indefine con valores cercanos a cero ni trata de forma asimétrica los errores por exceso y por defecto [@hyndman2006].
 
-**Criterio de respuesta**. Diremos que el SARIMA mejora el pronóstico si su MASE del total de doce meses, promediado sobre los 73 orígenes de la validación, es menor que el de cada uno de los tres referentes y si la prueba de Diebold y Mariano con la corrección de Harvey, Leybourne y Newbold, aplicada a los errores absolutos del total con una varianza robusta al solapamiento de los horizontes, rechaza al 5 % la igualdad de precisión frente a cada referente. En otro caso la respuesta es negativa y se reporta así, sin cambiar de modelo.
+**Criterio de respuesta**. Diremos que el SARIMA mejora el pronóstico si su MASE del total de doce meses, promediado sobre los 73 orígenes de la validación, es menor que el de cada uno de los tres referentes y si la prueba de Diebold y Mariano con la corrección de Harvey, Leybourne y Newbold, aplicada a los errores absolutos escalados del total con una varianza robusta al solapamiento de los horizontes, rechaza al 5 % la igualdad de precisión frente a la tendencia lineal sobre totales, que es el método que la decisión reemplazaría. Frente al naive estacional y a Holt–Winters se reporta la misma prueba, pero su rechazo no se exige. En otro caso la respuesta es negativa y se reporta así, sin cambiar de modelo.
+
+El grupo fijó este criterio el 3 de diciembre de 2026, antes de correr la validación. La versión anterior exigía el rechazo frente a los tres referentes. Se relajó por la potencia: dos orígenes seguidos comparten 11 de sus 12 meses, de modo que los 73 orígenes equivalen a unos seis años independientes para el total anual, y exigir tres rechazos podía dar una respuesta negativa aunque el SARIMA fuera algo mejor que todos los referentes. Con cualquiera de los dos criterios, no rechazar no prueba que la precisión sea igual.
 
 # Objetivo general
 
@@ -264,7 +266,7 @@ DM = \frac{\bar\delta}{\sqrt{\hat V/N}}, \quad \hat V = \sum_{|\nu| \leq h-1} \h
 DM^* = DM \sqrt{\frac{N + 1 - 2h + h(h-1)/N}{N}} \sim t_{N-1}
 $$ {#eq-dm}
 
-[@diebold1994; @harvey1997], con $h = 12$ para el total porque orígenes a menos de 12 meses comparten meses. Si $\hat V \leq 0$ se usan los pesos de Bartlett de @newey1987. La alternativa es $H_1\colon E(\delta_{t_0}) < 0$. Como el criterio exige rechazar frente a los tres referentes, la prueba conjunta es de intersección y unión y su tamaño no pasa del 5 % sin corrección por comparaciones múltiples [@berger1982]. Con orígenes solapados la información equivale a unos seis años independientes, así que no rechazar no prueba igualdad de precisión.
+[@diebold1994; @harvey1997], con $h = 12$ para el total porque orígenes a menos de 12 meses comparten meses. Si $\hat V \leq 0$ se usan los pesos de Bartlett de @newey1987. La alternativa es $H_1\colon E(\delta_{t_0}) < 0$. El criterio exige un solo rechazo, frente a la tendencia lineal, así que su tamaño es el 5 % de esa prueba; las pruebas frente a los otros dos referentes son descriptivas y no se corrigen por comparaciones múltiples. Con orígenes solapados la información equivale a unos seis años independientes, así que no rechazar no prueba igualdad de precisión.
 
 Para el SARIMA con desempleo (modelo 2) frente al anidado sin covariable (modelo 1), la prueba de **Clark y West** corrige el sesgo contra el modelo grande con
 
