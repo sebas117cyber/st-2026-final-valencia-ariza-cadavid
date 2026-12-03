@@ -31,17 +31,6 @@ format:
         \usepackage{xcolor}
         \usepackage{array}
         \usepackage{graphicx}
-        \usepackage{newunicodechar}
-        \newunicodechar{λ}{\ensuremath{\lambda}}
-        \newunicodechar{∇}{\ensuremath{\nabla}}
-        \newunicodechar{θ}{\ensuremath{\theta}}
-        \newunicodechar{Θ}{\ensuremath{\Theta}}
-        \newunicodechar{ω}{\ensuremath{\omega}}
-        \newunicodechar{±}{\ensuremath{\pm}}
-        \newunicodechar{√}{\ensuremath{\surd}}
-        \newunicodechar{≈}{\ensuremath{\approx}}
-        \newunicodechar{≥}{\ensuremath{\geq}}
-        \newunicodechar{≤}{\ensuremath{\leq}}
 bibliography: referencias.bib
 csl: apa.csl
 crossref:
@@ -63,7 +52,6 @@ library(tidyr)
 library(purrr)
 library(tibble)
 library(ggplot2)
-library(kableExtra)
 library(patchwork)
 library(tsibble)
 library(fable)
@@ -395,10 +383,10 @@ El método de Guerrero, aplicado al entrenamiento, sugiere $\lambda = `r fmt(lam
 
 ```{r}
 #| label: tbl-lambda
-#| tbl-cap: "Log-verosimilitud del SARIMA(0,1,1)(0,0,1)12 con atípicos según λ, en el entrenamiento"
+#| tbl-cap: 'Log-verosimilitud del SARIMA(0,1,1)(0,0,1)12 con atípicos según $\lambda$, en el entrenamiento'
 tabla_lambda |>
   mutate(lambda = c("Guerrero", "0 (logaritmo)", "0,5", "1 (sin transformar)")) |>
-  knitr::kable(digits = 1, col.names = c("λ", "Log-verosimilitud de w", "Log-verosimilitud de y"))
+  knitr::kable(digits = 1, col.names = c("$\\lambda$", "Log-verosimilitud de w", "Log-verosimilitud de y"))
 ```
 
 ```{r raiz-unitaria}
@@ -419,7 +407,7 @@ quiebres_za <- unique(entrenamiento$mes[za_rezagos$quiebre])
 tabla_raiz <- bind_rows(
   pruebas_raiz_unitaria(log_entrenamiento) |> mutate(serie = "log y", .before = 1),
   raiz_corregida |> mutate(serie = "log y corregido por atípicos", .before = 1),
-  pruebas_raiz_unitaria(diff(log_entrenamiento)) |> mutate(serie = "∇ log y", .before = 1),
+  pruebas_raiz_unitaria(diff(log_entrenamiento)) |> mutate(serie = "$\\nabla \\log y$", .before = 1),
   za |> select(-rezagos, -quiebre) |> mutate(serie = "log y", .before = 1),
   ocsb |> mutate(serie = "log y", .before = 1)
 )
@@ -515,9 +503,9 @@ Todos los coeficientes son significativos al 5 %. El MA(1) regular, cercano a $-
 #| label: tbl-coeficientes
 #| tbl-cap: "Estimaciones de máxima verosimilitud del SARIMA elegido, en el entrenamiento"
 coeficientes |>
-  mutate(term = recode(term, ma1 = "θ1 (MA regular)", sma1 = "Θ1 (MA estacional)",
-                       ao_201209 = "ω, AO sep. 2012", ao_201211 = "ω, AO nov. 2012",
-                       ao_201212 = "ω, AO dic. 2012")) |>
+  mutate(term = recode(term, ma1 = "$\\theta_1$ (MA regular)", sma1 = "$\\Theta_1$ (MA estacional)",
+                       ao_201209 = "$\\omega$, AO sep. 2012", ao_201211 = "$\\omega$, AO nov. 2012",
+                       ao_201212 = "$\\omega$, AO dic. 2012")) |>
   select(term, estimate, std.error, statistic, p.value) |>
   knitr::kable(digits = 3, col.names = c("Parámetro", "Estimación", "Error estándar", "z", "Valor p"))
 ```
