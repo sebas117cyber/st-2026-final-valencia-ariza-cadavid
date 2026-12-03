@@ -64,6 +64,8 @@ for (f in c("02-limpieza.R", "03-modelos.R", "04-diagnostico.R")) {
 }
 serie <- leer_serie_procesada() |>
   filter(mes <= yearmonth(params$fecha_corte))
+participacion <- readr::read_csv(here::here("datos", "procesados", "participacion_municipios_autos.csv"),
+                                 show_col_types = FALSE)
 fmt <- function(x, d = 0) format(round(x, d), big.mark = " ", decimal.mark = ",", nsmall = d)
 mes_texto <- function(m) {
   meses <- c("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -82,7 +84,17 @@ mes_texto <- function(m) {
 
 La serie es el número mensual de hurtos de automóviles (artículo 239 del Código Penal, modalidad automotores) denunciados a la Policía Nacional en Medellín, según la fecha del hecho. Los registros provienen del SIEDCO de la DIJIN y se publican en datos abiertos [@policia2026]; la serie mensual se obtiene con código en R contando los registros de cada mes. El conjunto de Antioquia cubre de enero de 2010 a julio de 2026 y suma 28 403 hurtos de automóviles, cifra que coincide con el total del portal; 18 824 de ellos ocurrieron en Medellín.
 
-Al explorar la base de datos se observa que la mayoría de los hurtos de automotores del departamento ocurren en el Valle de Aburrá, y que Medellín concentra el 66 % de ellos entre 2011 y 2025. Por esta razón se pronostica la serie de la ciudad.
+Entre 2011 y 2025, el Valle de Aburrá concentra el `r fmt(100 * sum(participacion$proporcion[participacion$valle_aburra]), 1)` % de los `r fmt(sum(participacion$hurtos))` hurtos de automóviles del departamento, y Medellín sola el `r fmt(100 * participacion$proporcion[1], 1)` % (@tbl-municipios). El municipio que sigue, `r participacion$municipio[2]`, no llega al `r ceiling(100 * participacion$proporcion[2])` %. Por esta razón se pronostica la serie de la ciudad.
+
+```{r}
+#| label: tbl-municipios
+#| tbl-cap: "Los ocho municipios de Antioquia con más hurtos de automóviles denunciados, de enero de 2011 a diciembre de 2025"
+participacion |>
+  slice_head(n = 8) |>
+  mutate(proporcion = 100 * proporcion, valle_aburra = ifelse(valle_aburra, "Sí", "No")) |>
+  knitr::kable(digits = 1, format.args = list(big.mark = " "),
+               col.names = c("Municipio", "Hurtos", "Participación (%)", "Valle de Aburrá"))
+```
 
 La muestra va de enero de 2011 a `r mes_texto(max(serie$mes))`, con $T = `r nrow(serie)`$ meses y `r fmt(sum(serie$hurtos))` hurtos. El año 2010 queda fuera porque parece incompleto (815 hurtos, frente a 2 001 en 2011), y los meses de 2026 porque la fuente aún consolida sus cifras; el informe está parametrizado por la fecha de corte para extender la muestra cuando se consoliden.
 
@@ -391,6 +403,9 @@ tabla_lambda |>
 
 ```{r raiz-unitaria}
 log_entrenamiento <- log(entrenamiento$hurtos)
+acf_log <- entrenamiento |> ACF(log(hurtos), lag_max = 24)
+banda <- 1.96 / sqrt(nrow(entrenamiento))
+ultimo_fuera <- which(abs(acf_log$acf) < banda)[1] - 1
 # Logaritmo corregido por los tres atípicos de 2012, con sus efectos estimados en el
 # ARIMA(0,1,1) de la iteración 3: los cambios de nivel no modelados sesgan ADF y PP.
 ajuste_ao <- ajustar_sarima(entrenamiento_int, c(0, 1, 1, 0, 0, 0), reg_ao)
@@ -412,6 +427,8 @@ tabla_raiz <- bind_rows(
   ocsb |> mutate(serie = "log y", .before = 1)
 )
 ```
+
+Antes de las pruebas formales, la ACF de $\log y_t$ en el entrenamiento decae lentamente: $r_1 = `r fmt(acf_log$acf[1], 2)`$ y las autocorrelaciones siguen fuera de las bandas de $\pm 1{,}96/\sqrt{T}$ hasta el rezago `r ultimo_fuera`, sin picos en los rezagos 12 y 24 ($r_{12} = `r fmt(acf_log$acf[12], 2)`$, $r_{24} = `r fmt(acf_log$acf[24], 2)`$). Ese es el patrón de una serie no estacionaria en media y sin estacionalidad marcada.
 
 La @tbl-raiz reúne las pruebas de raíz unitaria. En el nivel del logaritmo, ADF no rechaza la raíz unitaria ($t_{\text{ADF}} = `r fmt(tabla_raiz$estadistico[1], 2)`$, frente a un valor crítico de $-2{,}89$) y KPSS rechaza la estacionariedad, pero PP sí rechaza la raíz unitaria. Como los cambios de nivel y los atípicos no modelados distorsionan estas pruebas [@perron1989], se repitieron sobre el logaritmo corregido por los tres atípicos de 2012, con sus efectos estimados en la iteración 3 de la @tbl-iteraciones. En esa serie las tres pruebas coinciden: ADF ($t_{\text{ADF}} = `r fmt(raiz_corregida$estadistico[1], 2)`$) y PP `r ifelse(raiz_corregida$rechaza_h0[2], 'rechazan', 'no rechazan')` la raíz unitaria y KPSS `r ifelse(raiz_corregida$rechaza_h0[3], 'rechaza', 'no rechaza')` la estacionariedad, de modo que el rechazo de PP en la serie original se debía a los atípicos. La prueba de @zivot1992, que admite un cambio de nivel en una fecha que ella misma estima, `r ifelse(za$rechaza_h0, "rechaza", "no rechaza")` la raíz unitaria con `r za$rezagos` rezagos, los mismos que elige el ADF ($`r fmt(za$estadistico, 3)`$, frente a un valor crítico de $`r fmt(za$valor_critico, 2)`$; quiebre estimado en `r mes_quiebre`). El resultado depende de los rezagos: con entre 0 y 6 rechaza en `r sum(za_rezagos$rechaza_h0)` de 7 casos, `r ifelse(length(quiebres_za) == 1, paste("y el quiebre siempre cae en", mes_quiebre), "y la fecha del quiebre cambia")`. Así, la prueba no descarta que la persistencia del nivel se deba a un cambio de nivel alrededor de la integración de registros de 2017 [@rodriguez2018], aunque el cambio de nivel en enero de 2017 no mejoró el AICc (@tbl-iteraciones). En la primera diferencia las tres pruebas indican estacionariedad. Se tomó $d = 1$. Para la parte estacional, la prueba OCSB `r ifelse(ocsb$rechaza_h0, 'rechaza', 'no rechaza')` la raíz unitaria estacional ($`r fmt(ocsb$estadistico, 2)`$, frente a un valor crítico de $`r fmt(ocsb$valor_critico, 2)`$), y la fuerza estacional, $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, queda lejos del umbral de 0,64; las dos coinciden en no tomar diferencia estacional ($D = 0$).
 
@@ -470,7 +487,7 @@ elegido <- filter(rejilla, elegido)
 orden_elegido <- c(elegido$p, 1, elegido$q, elegido$P, 0, elegido$Q)
 ```
 
-Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, la rejilla y las cuatro transformaciones, se exploraron `r 5 + nrow(rejilla) + nrow(tabla_lambda)` especificaciones.
+Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, la rejilla, las cuatro transformaciones y la versión con deriva, se exploraron `r 5 + nrow(rejilla) + nrow(tabla_lambda) + 1` especificaciones.
 
 ```{r}
 #| label: tbl-rejilla
@@ -488,6 +505,9 @@ rejilla |>
 ajuste_elegido <- ajustar_sarima(entrenamiento_int, orden_elegido, reg_ao)
 coeficientes <- tidy(ajuste_elegido)
 efecto <- function(termino) 100 * (exp(coeficientes$estimate[coeficientes$term == termino]) - 1)
+# Con d = 1, una constante es una deriva: se prueba agregándola al modelo elegido
+ajuste_deriva <- ajustar_sarima(entrenamiento_int, orden_elegido, reg_ao, constante = TRUE)
+deriva <- tidy(ajuste_deriva) |> filter(term == "intercept")
 ```
 
 La @tbl-coeficientes presenta las estimaciones de máxima verosimilitud. El modelo estimado es
@@ -498,6 +518,8 @@ $$
 $$
 
 Todos los coeficientes son significativos al 5 %. El MA(1) regular, cercano a $-0{,}7$, indica que la serie se comporta como un nivel local que se actualiza lentamente: cada mes corrige alrededor del 30 % de la sorpresa del mes anterior. El MA estacional positivo recoge una dependencia débil con el mismo mes del año anterior. Los atípicos equivalen a caídas de `r fmt(-efecto("ao_201209"))` % en septiembre, `r fmt(-efecto("ao_201211"))` % en noviembre y `r fmt(-efecto("ao_201212"))` % en diciembre de 2012 respecto a lo que el modelo esperaba.
+
+El modelo no lleva constante. Con $d = 1$, una constante sería una deriva, es decir, una tendencia determinística en $\log y_t$. Al agregarla al modelo elegido, su estimación es $`r fmt(deriva$estimate, 4)`$ por mes (error estándar de $`r fmt(deriva$std.error, 4)`$, valor p de `r fmt(deriva$p.value, 2)`) y el AICc `r ifelse(glance(ajuste_deriva)$AICc > glance(ajuste_elegido)$AICc, "sube", "baja")` en `r fmt(abs(glance(ajuste_deriva)$AICc - glance(ajuste_elegido)$AICc), 1)` unidades, así que se dejó sin deriva.
 
 ```{r}
 #| label: tbl-coeficientes
@@ -519,7 +541,15 @@ residuos <- augment(ajuste_elegido)$.innov
 tabla_diagnostico <- diagnostico_residuos(residuos, K = elegido$K, rezagos = 24)
 ```
 
-El diagnóstico no encuentra problemas (@fig-residuos y @tbl-diagnostico). Ljung y Box no rechaza la ausencia de autocorrelación hasta el rezago 24 con $24 - K = `r 24 - elegido$K`$ grados de libertad (valor p de `r fmt(tabla_diagnostico$valor_p[1], 2)`), McLeod y Li no detecta heterocedasticidad condicional (`r fmt(tabla_diagnostico$valor_p[2], 2)`), y ni Shapiro y Wilk ni Jarque y Bera rechazan la normalidad (`r fmt(tabla_diagnostico$valor_p[3], 2)` y `r fmt(tabla_diagnostico$valor_p[4], 2)`). No quedan residuos con valor absoluto mayor que 3. Los supuestos de los intervalos gaussianos se sostienen en el entrenamiento; la validación comparará su cobertura con la de los intervalos por bootstrap.
+```{r fig-qq, fig.cap = "Gráfico cuantil-cuantil de los residuos estandarizados del SARIMA elegido frente a la distribución normal estándar, en el entrenamiento."}
+ggplot(tibble(z = residuos / sd(residuos)), aes(sample = z)) +
+  stat_qq(colour = "grey30") +
+  stat_qq_line(colour = "firebrick") +
+  labs(x = "Cuantiles de la normal estándar", y = "Cuantiles de los residuos estandarizados") +
+  theme_minimal()
+```
+
+El diagnóstico no encuentra problemas (@fig-residuos, @fig-qq y @tbl-diagnostico). Ljung y Box no rechaza la ausencia de autocorrelación hasta el rezago 24 con $24 - K = `r 24 - elegido$K`$ grados de libertad (valor p de `r fmt(tabla_diagnostico$valor_p[1], 2)`), McLeod y Li no detecta heterocedasticidad condicional (`r fmt(tabla_diagnostico$valor_p[2], 2)`), y ni Shapiro y Wilk ni Jarque y Bera rechazan la normalidad (`r fmt(tabla_diagnostico$valor_p[3], 2)` y `r fmt(tabla_diagnostico$valor_p[4], 2)`). No quedan residuos con valor absoluto mayor que 3. En la @fig-qq los residuos estandarizados siguen la recta de la normal en el centro de la distribución; en los extremos quedan algo más cerca de cero que la recta, es decir, con colas un poco más livianas que las de la normal, una desviación leve y coherente con que ninguna de las dos pruebas rechace. Los supuestos de los intervalos gaussianos se sostienen en el entrenamiento; la validación comparará su cobertura con la de los intervalos por bootstrap.
 
 ```{r}
 #| label: tbl-diagnostico
