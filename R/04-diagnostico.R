@@ -29,11 +29,33 @@ pruebas_raiz_unitaria <- function(x, nivel = 0.05) {
   )
 }
 
+#' Prueba OCSB de raíz unitaria estacional
+#'
+#' Osborn, Chui, Smith y Birchenhall (1988), con la implementación de
+#' forecast::ocsb.test(): rezagos aumentados elegidos por AIC (máximo 3) y valor
+#' crítico al 5 % de forecast. H0: raíz unitaria estacional (tomar D = 1). Se
+#' rechaza si el estadístico es menor que el valor crítico.
+#'
+#' @param x Vector numérico mensual (sin NA).
+#' @param frecuencia Periodo estacional.
+#' @return tibble de una fila con las mismas columnas que pruebas_raiz_unitaria().
+prueba_ocsb <- function(x, frecuencia = 12) {
+  o <- forecast::ocsb.test(stats::ts(x, frequency = frecuencia), lag.method = "AIC", maxlag = 3)
+  tibble::tibble(
+    prueba        = "OCSB",
+    h0            = "Raíz unitaria estacional",
+    estadistico   = unname(o$statistics),
+    valor_critico = unname(o$critical),
+    valor_p       = NA_real_,
+    rechaza_h0    = unname(o$statistics < o$critical)
+  )
+}
+
 #' Fuerza estacional de la descomposición STL y número de diferencias estacionales
 #'
 #' @param serie tsibble mensual.
 #' @param variable Expresión de la variable (por ejemplo log(hurtos)).
-#' @return tibble con F_S y D sugerido (1 si F_S >= 0,64).
+#' @return tibble con la fuerza estacional (FE) y D sugerido (1 si FE >= 0,64).
 fuerza_estacional <- function(serie, variable) {
   f <- fabletools::features(serie, {{ variable }}, feasts::feat_stl)
   tibble::tibble(fuerza_estacional = f$seasonal_strength_year,

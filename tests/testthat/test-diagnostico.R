@@ -24,3 +24,11 @@ test_that("las pruebas de raíz unitaria detectan un paseo aleatorio", {
   expect_false(r$rechaza_h0[r$prueba == "ADF"])
   expect_true(r$rechaza_h0[r$prueba == "KPSS"])
 })
+
+test_that("la prueba OCSB devuelve una fila con decisión coherente", {
+  set.seed(1)
+  x <- cumsum(rnorm(120)) / 10 + rep(sin(2 * pi * (1:12) / 12), 10)
+  o <- prueba_ocsb(x)
+  expect_equal(nrow(o), 1)
+  expect_equal(o$rechaza_h0, o$estadistico < o$valor_critico)
+})
