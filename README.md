@@ -41,6 +41,8 @@ Rscript ejecutar-todo.R --descargar  # además baja una copia nueva y la compara
 │   ├── 02-limpieza.R       registros → serie mensual
 │   ├── 03-modelos.R        intervenciones, rejilla SARIMA y regla de selección
 │   ├── 04-diagnostico.R    raíz unitaria y diagnóstico de residuos
+│   ├── 05-referentes.R     pronosticadores: SARIMA, Holt-Winters (ETS), naive estacional, recta sobre totales
+│   ├── 06-validacion.R     origen móvil, MASE, Diebold-Mariano (HLN) y Clark-West
 │   └── util-*.R            funciones de los talleres del curso
 ├── tests/testthat/         pruebas de las funciones propias
 ├── exploratorio/           análisis exploratorio por municipio
