@@ -21,9 +21,14 @@ if ("--descargar" %in% commandArgs(trailingOnly = TRUE)) {
 }
 
 # 2. Serie mensual de Medellín, enero de 2011 a diciembre de 2025 ---------------
-serie <- construir_serie_mensual(leer_registros_hurto(ruta_registros))
+registros <- leer_registros_hurto(ruta_registros)
+serie <- construir_serie_mensual(registros)
 stopifnot(nrow(serie) == 180, sum(serie$hurtos) == 17466)
 guardar_serie(serie)
+
+# Participación de cada municipio, que justifica pronosticar la serie de Medellín
+participacion_municipios(registros) |>
+  readr::write_csv(here::here("datos", "procesados", "participacion_municipios_autos.csv"))
 
 # 3. Pruebas de las funciones propias --------------------------------------------
 testthat::test_dir(here::here("tests", "testthat"), stop_on_failure = TRUE)

@@ -18,6 +18,9 @@ test_that("la fórmula incluye transformación, regresores y órdenes", {
   expect_match(f, "pdq(0, 1, 1)", fixed = TRUE)
   expect_match(f, "PDQ(0, 0, 1, period = 12)", fixed = TRUE)
   expect_match(deparse1(formula_sarima(c(0, 1, 1, 0, 0, 0), lambda = 0.5)), "box_cox(hurtos, 0.5)", fixed = TRUE)
+  # sin constante por defecto; con constante = TRUE el término 0 pasa a 1
+  expect_match(f, "~ 0 +", fixed = TRUE)
+  expect_match(deparse1(formula_sarima(c(0, 1, 1, 0, 0, 0), constante = TRUE)), "~ 1 +", fixed = TRUE)
 })
 
 test_that("la regla descarta no invertibles y prefiere el modelo más simple cerca del mínimo", {

@@ -28,9 +28,10 @@ agregar_intervenciones <- function(serie, ao = character(), ls = character()) {
 #' @param orden Vector c(p, d, q, P, D, Q).
 #' @param regresores Nombres de las columnas de intervención.
 #' @param lambda Parámetro de Box-Cox (0 = logaritmo).
-formula_sarima <- function(orden, regresores = character(), lambda = 0) {
+#' @param constante Si TRUE, incluye una constante (con d = 1, una deriva).
+formula_sarima <- function(orden, regresores = character(), lambda = 0, constante = FALSE) {
   lado_izq <- if (lambda == 0) "log(hurtos)" else sprintf("box_cox(hurtos, %.10g)", lambda)
-  terminos <- c("0", regresores,
+  terminos <- c(if (constante) "1" else "0", regresores,
                 sprintf("pdq(%d, %d, %d)", orden[1], orden[2], orden[3]),
                 sprintf("PDQ(%d, %d, %d, period = 12)", orden[4], orden[5], orden[6]))
   stats::as.formula(paste(lado_izq, "~", paste(terminos, collapse = " + ")))
@@ -41,11 +42,12 @@ formula_sarima <- function(orden, regresores = character(), lambda = 0) {
 #' @inheritParams formula_sarima
 #' @param datos tsibble con `hurtos` y las columnas de `regresores`.
 #' @return mable de una columna llamada `sarima`.
-ajustar_sarima <- function(datos, orden, regresores = character(), lambda = 0) {
+ajustar_sarima <- function(datos, orden, regresores = character(), lambda = 0,
+                           constante = FALSE) {
   # fable evalúa la fórmula en este entorno: box_cox() debe existir aquí aunque
   # fabletools no esté cargado.
   box_cox <- fabletools::box_cox
-  formula <- formula_sarima(orden, regresores, lambda)
+  formula <- formula_sarima(orden, regresores, lambda, constante)
   environment(formula) <- environment()
   fabletools::model(datos, sarima = fable::ARIMA(formula))
 }
