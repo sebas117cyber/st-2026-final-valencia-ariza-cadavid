@@ -81,13 +81,21 @@ resumir_ajuste <- function(ajuste) {
 #' @inheritParams ajustar_sarima
 #' @param d,D Órdenes de diferenciación, fijados antes con las pruebas de raíz unitaria.
 #' @param p_max,q_max,P_max,Q_max Órdenes máximos explorados.
-#' @return tibble con una fila por especificación.
+#' @return tibble con una fila por especificación. La columna `avisos` guarda los
+#'   avisos de la estimación (por ejemplo, de no convergencia), separados por " | ".
 rejilla_sarima <- function(datos, regresores = character(), d = 1, D = 0,
                            p_max = 2, q_max = 2, P_max = 1, Q_max = 1, lambda = 0) {
   rejilla <- tidyr::expand_grid(p = 0:p_max, q = 0:q_max, P = 0:P_max, Q = 0:Q_max)
   resumen <- purrr::pmap(rejilla, function(p, q, P, Q) {
-    ajuste <- suppressWarnings(ajustar_sarima(datos, c(p, d, q, P, D, Q), regresores, lambda))
-    resumir_ajuste(ajuste)
+    avisos <- character()
+    ajuste <- withCallingHandlers(
+      ajustar_sarima(datos, c(p, d, q, P, D, Q), regresores, lambda),
+      warning = function(w) {
+        avisos <<- c(avisos, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    dplyr::mutate(resumir_ajuste(ajuste), avisos = paste(unique(avisos), collapse = " | "))
   })
   dplyr::bind_cols(rejilla, dplyr::bind_rows(resumen))
 }
@@ -106,6 +114,10 @@ elegir_sarima <- function(rejilla, tolerancia = 2, umbral_raiz = 1.01) {
     rejilla,
     admisible = !is.na(aicc) & raiz_ar_min > umbral_raiz & raiz_ma_min > umbral_raiz
   )
+  if (!any(rejilla$admisible)) {
+    stop("Ningún modelo de la rejilla es admisible: todos fallan al converger o tienen ",
+         "una raíz AR o MA de módulo menor que ", umbral_raiz, ".", call. = FALSE)
+  }
   minimo <- min(rejilla$aicc[rejilla$admisible])
   rejilla <- dplyr::mutate(rejilla, cerca_del_minimo = admisible & aicc <= minimo + tolerancia)
   candidatos <- dplyr::arrange(dplyr::filter(rejilla, cerca_del_minimo), K, aicc)
@@ -117,13 +129,18 @@ elegir_sarima <- function(rejilla, tolerancia = 2, umbral_raiz = 1.01) {
 #'
 #' Suma el jacobiano (lambda - 1) * sum(log y) a la log-verosimilitud del modelo
 #' sobre la serie transformada, para que sea comparable entre transformaciones.
+#' Con d diferencias regulares y D estacionales la verosimilitud cubre solo las
+#' últimas T - d - 12 D observaciones, así que el jacobiano suma sobre ellas.
 #'
 #' @inheritParams ajustar_sarima
 #' @param lambdas Valores de lambda a comparar.
 comparar_lambda <- function(datos, lambdas, orden, regresores = character()) {
+  n_perdidas <- orden[2] + 12 * orden[5]
+  log_y <- log(datos$hurtos)
+  suma_log_y <- sum(if (n_perdidas > 0) log_y[-seq_len(n_perdidas)] else log_y)
   purrr::map_dfr(lambdas, function(l) {
     ll_w <- fabletools::glance(ajustar_sarima(datos, orden, regresores, lambda = l))$log_lik
     tibble::tibble(lambda = l, loglik_transformada = ll_w,
-                   loglik_original = ll_w + (l - 1) * sum(log(datos$hurtos)))
+                   loglik_original = ll_w + (l - 1) * suma_log_y)
   })
 }

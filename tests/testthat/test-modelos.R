@@ -38,6 +38,22 @@ test_that("con lambda = 1 el jacobiano es cero", {
                         hurtos = 50 + cumsum(rnorm(60)), index = mes)
   r <- comparar_lambda(s, lambdas = c(0, 1), orden = c(0, 1, 1, 0, 0, 0))
   expect_equal(r$loglik_original[r$lambda == 1], r$loglik_transformada[r$lambda == 1])
+  # con d = 1 la verosimilitud cubre T - 1 meses: el primero no entra al jacobiano
   expect_equal(r$loglik_original[r$lambda == 0],
-               r$loglik_transformada[r$lambda == 0] - sum(log(s$hurtos)))
+               r$loglik_transformada[r$lambda == 0] - sum(log(s$hurtos[-1])))
+})
+
+test_that("sin modelos admisibles la regla se detiene con un mensaje claro", {
+  rejilla <- tibble::tibble(p = 0:1, q = 1, P = 0, Q = 0, aicc = c(-10, NA), K = 1:2,
+                            raiz_ar_min = Inf, raiz_ma_min = c(1.0, 1.2), t_min = 2)
+  expect_error(elegir_sarima(rejilla), "Ningún modelo de la rejilla es admisible")
+})
+
+test_that("la rejilla registra los avisos de estimación en vez de ocultarlos", {
+  set.seed(5)
+  s <- tsibble::tsibble(mes = tsibble::yearmonth("2011-01") + 0:59,
+                        hurtos = exp(3 + cumsum(rnorm(60, 0, 0.05))), index = mes)
+  r <- rejilla_sarima(s, p_max = 1, q_max = 1, P_max = 0, Q_max = 0)
+  expect_equal(nrow(r), 4)
+  expect_type(r$avisos, "character")
 })
