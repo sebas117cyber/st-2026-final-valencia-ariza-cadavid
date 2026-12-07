@@ -185,7 +185,7 @@ Un proceso $\{Y_t\}$ es débilmente estacionario si $E(Y_t) = \mu$ y $\gamma(k) 
 
 ## Transformación de Box y Cox
 
-Para estabilizar la varianza se usa $w_t = g_\lambda(y_t) = \log y_t$ si $\lambda = 0$ y $(y_t^\lambda - 1)/\lambda$ en otro caso [@box1964; @fpp3, sec. 3.1]. El parámetro se elige con el método de @guerrero1993, que busca que la desviación estándar dividida por la media elevada a $1-\lambda$ sea lo más constante posible entre subseries anuales. Se estima solo con el entrenamiento, se reestima en cada origen y se aplica también a Holt y Winters.
+Para estabilizar la varianza se usa $w_t = g_\lambda(y_t) = \log y_t$ si $\lambda = 0$ y $(y_t^\lambda - 1)/\lambda$ en otro caso [@box1964; @fpp3, sec. 3.1]. El método de @guerrero1993, que busca que la desviación estándar dividida por la media elevada a $1-\lambda$ sea lo más constante posible entre subseries anuales, da un candidato. Como las verosimilitudes de modelos sobre distintas $w_t$ no son comparables, cada candidato se lleva a la escala original sumando el logaritmo del jacobiano de la transformación, $\ell_y = \ell_w + (\lambda - 1)\sum_t \log y_t$ [@box1964], y se elige el $\lambda$ cuyo modelo, seleccionado con la regla de la sección de estimación, tiene la mayor $\ell_y$. La decisión se toma una sola vez, con el entrenamiento inicial; el $\lambda$ elegido queda fijo en todos los orígenes de la validación y se aplica también a Holt y Winters.
 
 ## Orden de integración
 
@@ -267,7 +267,7 @@ con pronóstico $\ell_{t_0} + h\, b_{t_0} + s_{t_0+h-12}$ y parámetros estimado
 
 ## Evaluación fuera de muestra
 
-En cada origen $t_0 = n_0, \ldots, n_0 + N - 1$, cada método se estima con $y_1, \ldots, y_{t_0}$ y pronostica $h = 1, \ldots, 12$; $\lambda$ y los escaladores se calculan dentro de cada entrenamiento [@fpp3, sec. 5.10]. Los dos MASE son [@hyndman2006; @fpp3, sec. 5.8]
+En cada origen $t_0 = n_0, \ldots, n_0 + N - 1$, cada método se estima con $y_1, \ldots, y_{t_0}$ y pronostica $h = 1, \ldots, 12$; los escaladores se calculan dentro de cada entrenamiento y $\lambda$ es el elegido con el entrenamiento inicial [@fpp3, sec. 5.10]. Los dos MASE son [@hyndman2006; @fpp3, sec. 5.8]
 
 $$
 \begin{aligned}
@@ -408,18 +408,26 @@ tibble::tribble(
 
 ```{r lambda}
 lambda_guerrero <- entrenamiento |> features(hurtos, guerrero) |> pull(lambda_guerrero)
-tabla_lambda <- comparar_lambda(entrenamiento_int, lambdas = c(lambda_guerrero, 0, 0.5, 1),
-                                orden = c(0, 1, 1, 0, 0, 1), regresores = reg_ao)
+# Cada lambda candidato elige su propio modelo con la regla de selección, y los
+# pares se comparan por la log-verosimilitud en la escala original
+lambdas <- c(lambda_guerrero, 0, 0.5, 1)
+rejillas_lambda <- purrr::map(lambdas, \(l) rejilla_sarima(entrenamiento_int, regresores = reg_ao,
+                                                          d = 1, D = 0, lambda = l) |> elegir_sarima())
+tabla_lambda <- purrr::map2_dfr(lambdas, rejillas_lambda, function(l, r) {
+  e <- filter(r, elegido)
+  comparar_lambda(entrenamiento_int, l, c(e$p, 1, e$q, e$P, 0, e$Q), reg_ao) |>
+    mutate(modelo = sprintf("(%d,1,%d)(%d,0,%d)", e$p, e$q, e$P, e$Q), .after = lambda)
+})
 ```
 
-El método de Guerrero, aplicado al entrenamiento, sugiere $\lambda = `r fmt(lambda_guerrero, 2)`$, un valor muy negativo que responde sobre todo a la caída de nivel de 2011–2014. Para decidir con un criterio que no dependa de esa caída, se comparó la log-verosimilitud en la escala original del modelo finalmente elegido para cuatro valores de $\lambda$ (@tbl-lambda). El logaritmo ($\lambda = 0$) tiene la mayor verosimilitud, `r fmt(tabla_lambda$loglik_original[2] - tabla_lambda$loglik_original[1], 1)` unidades por encima del valor de Guerrero, y además permite leer los efectos como cambios porcentuales. Se trabajó con $w_t = \log y_t$.
+El método de Guerrero, aplicado al entrenamiento, sugiere $\lambda = `r fmt(lambda_guerrero, 2)`$, un valor muy negativo que responde sobre todo a la caída de nivel de 2011–2014. Para decidir con un criterio que no dependa de esa caída, se compararon cuatro valores de $\lambda$ por la log-verosimilitud en la escala original. Como el modelo elegido depende de la transformación, la comparación no se hizo con un modelo fijo: para cada $\lambda$ se estimó la rejilla completa de la sección siguiente y se aplicó la misma regla de selección (@tbl-lambda). La selección sí cambia con $\lambda$: con el valor de Guerrero la regla elige el SARIMA`r tabla_lambda$modelo[1]`$_{12}$ y sin transformar el SARIMA`r tabla_lambda$modelo[4]`$_{12}$. Aun así, el logaritmo con su modelo tiene la mayor verosimilitud, `r fmt(tabla_lambda$loglik_original[2] - max(tabla_lambda$loglik_original[-2]), 1)` unidades por encima del segundo, y además permite leer los efectos como cambios porcentuales. Se trabajó con $w_t = \log y_t$; como $\lambda$ y el modelo se eligieron juntos, la decisión no depende del orden en que se tomaron.
 
 ```{r}
 #| label: tbl-lambda
-#| tbl-cap: 'Log-verosimilitud del SARIMA(0,1,1)(0,0,1)12 con atípicos según $\lambda$, en el entrenamiento'
+#| tbl-cap: 'SARIMA elegido por la regla de selección para cada $\lambda$, con los tres atípicos, y su log-verosimilitud en el entrenamiento. La de $y$ es la que se compara entre transformaciones.'
 tabla_lambda |>
-  mutate(lambda = c("Guerrero", "0 (logaritmo)", "0,5", "1 (sin transformar)")) |>
-  knitr::kable(digits = 1, col.names = c("$\\lambda$", "Log-verosimilitud de w", "Log-verosimilitud de y"))
+  mutate(lambda = c(paste0("Guerrero (", fmt(lambda_guerrero, 2), ")"), "0 (logaritmo)", "0,5", "1 (sin transformar)")) |>
+  knitr::kable(digits = 1, col.names = c("$\\lambda$", "SARIMA elegido", "Log-verosimilitud de w", "Log-verosimilitud de y"))
 ```
 
 ```{r raiz-unitaria}
@@ -508,7 +516,7 @@ elegido <- filter(rejilla, elegido)
 orden_elegido <- c(elegido$p, 1, elegido$q, elegido$P, 0, elegido$Q)
 ```
 
-Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, la rejilla, las cuatro transformaciones y la versión con deriva, se exploraron `r 5 + nrow(rejilla) + nrow(tabla_lambda) + 1` especificaciones.
+Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, las rejillas con los cuatro valores de $\lambda$ (la del logaritmo es la de la @tbl-rejilla) y la versión con deriva, se exploraron `r 5 + sum(purrr::map_int(rejillas_lambda, nrow)) + 1` especificaciones.
 
 ```{r}
 #| label: tbl-rejilla
