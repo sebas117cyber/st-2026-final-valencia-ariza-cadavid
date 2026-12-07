@@ -61,8 +61,18 @@ if ("--validar" %in% commandArgs(trailingOnly = TRUE) || !file.exists(ruta_d0)) 
   saveRDS(correr_sensibilidad_d0(serie), ruta_d0)
 }
 
-# 5. Informe (HTML y PDF) con la fecha de corte por defecto -----------------------
-estado <- system2("quarto", c("render", shQuote(here::here("informe", "trabajo-final.qmd"))))
+# 5. Informe: HTML y PDF con la fecha de corte por defecto, y PDF con dos cortes --
+qmd <- shQuote(here::here("informe", "trabajo-final.qmd"))
+estado <- system2("quarto", c("render", qmd))
 if (estado != 0) stop("Quarto no pudo renderizar el informe.")
+dir.create(here::here("informe", "renderizados"), showWarnings = FALSE)
+for (corte in c("2024-12", "2025-12")) {
+  salida <- paste0("trabajo-final-corte-", corte, ".pdf")
+  estado <- system2("quarto", c("render", qmd, "--to", "pdf", "-P", paste0("fecha_corte:", corte),
+                                "--output", salida))
+  if (estado != 0) stop("Quarto no pudo renderizar el informe con corte ", corte, ".")
+  # Con --output, Quarto escribe el PDF en la raíz del proyecto
+  file.rename(here::here(salida), here::here("informe", "renderizados", salida))
+}
 
 message("Listo: ", nrow(serie), " meses, ", sum(serie$hurtos), " hurtos; informe en informe/.")

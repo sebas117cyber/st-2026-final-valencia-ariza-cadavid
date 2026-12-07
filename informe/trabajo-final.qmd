@@ -1,6 +1,6 @@
 ---
 title: "Pronóstico del hurto mensual de automóviles en Medellín para la tarifa del seguro de hurto"
-subtitle: "Trabajo final, hito H5: solución completa y validación. Series de tiempo univariadas (3009297), 2026-II. Prof. Juan Pablo Valencia Arango. Universidad Nacional de Colombia, sede Medellín"
+subtitle: "Trabajo final, hito H6: implementación. Series de tiempo univariadas (3009297), 2026-II. Prof. Juan Pablo Valencia Arango. Universidad Nacional de Colombia, sede Medellín"
 author:
   - Julián Esteban Ariza Caro
   - Andres Felipe Cadavid Sanguino
@@ -816,6 +816,47 @@ ggplot() +
   labs(x = NULL, y = "Hurtos por mes") +
   theme_minimal()
 ```
+
+## Implementación (OE5)
+
+```{r implementacion}
+# Lo que habría entregado la herramienta en dos fechas de corte, con la serie
+# completa para comparar con lo observado después de cada corte
+serie_completa <- leer_serie_procesada()
+# Misma semilla y trayectorias que la sección anterior: en la fecha de corte del
+# informe, las dos tablas coinciden
+dos_cortes <- purrr::map_dfr(c("2024-12", "2025-12"), function(fc) {
+  set.seed(20261203)
+  e <- pronostico_entrega(serie_completa, fc, tipo = tipo_intervalo)
+  despues <- serie_completa$hurtos[serie_completa$mes > e$corte][1:12]
+  t <- split(e$totales, e$totales$metodo)
+  tibble(corte = mes_texto(e$corte), M = e$M,
+         naive_iv = paste(fmt(t$naive_estacional$inf_95), "a", fmt(t$naive_estacional$sup_95)),
+         sarima = t$sarima$total, F_sarima = t$sarima$factor,
+         F_iv = paste(fmt(t$sarima$factor_inf_95, 2), "a", fmt(t$sarima$factor_sup_95, 2)),
+         observado = if (anyNA(despues)) NA_real_ else sum(despues),
+         cubre_naive = observado >= t$naive_estacional$inf_95 & observado <= t$naive_estacional$sup_95,
+         cubre_sarima = observado >= t$sarima$inf_95 & observado <= t$sarima$sup_95)
+})
+```
+
+Todo el trabajo está en el repositorio público <https://github.com/sebas117cyber/st-2026-final-valencia-ariza-cadavid>, con el historial de confirmaciones de los tres integrantes. Las funciones propias están en `R/`, numeradas en el orden del análisis (descarga, limpieza, modelos, diagnóstico, referentes, validación y entrega), y `tests/testthat/` las prueba con datos simulados y con la serie real. El entorno está declarado en `renv.lock`, con versiones fijas de una instantánea del repositorio de paquetes, y `renv::restore()` lo reproduce. El script `ejecutar-todo.R` reconstruye desde los registros crudos la serie mensual, la participación de los municipios y la covariable, corre las pruebas, la validación de origen móvil si no está guardada y el informe. Cada simulación fija su semilla. El `README.md` explica la instalación y la ejecución.
+
+Este informe está parametrizado por la fecha de corte y el horizonte (`params$fecha_corte` y `params$horizonte`): `quarto render informe/trabajo-final.qmd -P fecha_corte:2024-12` lo reconstruye con la muestra hasta esa fecha, de modo que la caracterización, el pronóstico de la sección anterior y su tabla cambian, mientras que la identificación y la validación, que se fijaron con el entrenamiento inicial y los 73 orígenes, no cambian. El repositorio guarda en `informe/renderizados/` el informe con dos fechas de corte, diciembre de 2024 y diciembre de 2025. La @tbl-dos-cortes resume lo que la herramienta habría entregado en cada una. Con corte en diciembre de 2024, el factor recomendado de 1 anticipaba `r fmt(dos_cortes$M[1])` hurtos para 2025 y el SARIMA `r fmt(dos_cortes$sarima[1])`; se observaron `r fmt(dos_cortes$observado[1])`, `r ifelse(dos_cortes$cubre_naive[1], "dentro", "fuera")` del intervalo al 95 % del naive estacional y `r ifelse(dos_cortes$cubre_sarima[1], "dentro", "fuera")` del intervalo del SARIMA. Ese año el SARIMA quedó más cerca, `r fmt(abs(dos_cortes$sarima[1] - dos_cortes$observado[1]))` hurtos frente a `r fmt(abs(dos_cortes$M[1] - dos_cortes$observado[1]))` del naive estacional. Diciembre de 2024 es el último origen de la validación, así que este año ya cuenta en el MASE de los 73 orígenes, y un solo año no cambia la conclusión.
+
+```{r}
+#| label: tbl-dos-cortes
+#| tbl-cap: "Total de los doce meses siguientes que entrega la herramienta en dos fechas de corte. El naive estacional (factor 1) es la recomendación y su total es el de los doce meses hasta el corte; el SARIMA es el complemento; intervalos al 95 % por bootstrap con 5 000 trayectorias. El total observado aún no existe para el corte de diciembre de 2025."
+dos_cortes |>
+  mutate(M = fmt(M), sarima = fmt(sarima), F_sarima = fmt(F_sarima, 3),
+         observado = ifelse(is.na(observado), "", fmt(observado))) |>
+  select(-cubre_naive, -cubre_sarima) |>
+  knitr::kable(align = "lrrrrrr",
+               col.names = c("Fecha de corte", "Naive estacional", "Naive, 95 %", "SARIMA", "Factor del SARIMA", "Factor del SARIMA, 95 %",
+                             "Total observado"))
+```
+
+La aplicación Shiny de `app/app.R`, que se abre con `shiny::runApp("app")`, recibe la fecha de corte y el horizonte y devuelve el factor recomendado y el del SARIMA con sus intervalos, una lectura en texto, el gráfico de la serie con el pronóstico mensual y sus bandas, y las tablas del pronóstico mensual y del total. Llama a la misma función que la sección anterior, de modo que el informe y la aplicación no pueden dar recomendaciones distintas. Su manual está en `app/README.md`.
 
 # Referencias
 
