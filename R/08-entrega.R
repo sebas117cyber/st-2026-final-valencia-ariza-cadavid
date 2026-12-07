@@ -66,8 +66,12 @@ lectura_entrega <- function(p) {
   n <- p$totales[p$totales$metodo == "naive_estacional", ]
   s <- p$totales[p$totales$metodo == "sarima", ]
   contiene_1 <- s$factor_inf_95 <= 1 && 1 <= s$factor_sup_95
+  meses <- c("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+             "septiembre", "octubre", "noviembre", "diciembre")
+  corte <- as.Date(p$corte)
   paste0(
-    "Factor de tendencia recomendado: 1. En los doce meses hasta ", format(p$corte),
+    "Factor de tendencia recomendado: 1. En los doce meses hasta ",
+    meses[as.integer(format(corte, "%m"))], " de ", format(corte, "%Y"),
     " hubo ", f(p$M), " hurtos, y el naive estacional pronostica el mismo total para los doce ",
     "meses siguientes (intervalo al 95 %: ", f(n$inf_95), " a ", f(n$sup_95), " hurtos). ",
     "En la validación fue tan preciso en el total como el SARIMA y más preciso que la tendencia lineal. ",
