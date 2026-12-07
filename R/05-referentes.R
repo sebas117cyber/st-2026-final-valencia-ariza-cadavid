@@ -130,9 +130,11 @@ pronosticar_ets <- function(entrenamiento, h = 12, lambda = 0, intervalos = FALS
 #'   regresor (NULL: sin covariable). Sus valores futuros no se conocen en el
 #'   origen: se pronostican con un ARIMA elegido por fable::ARIMA() sobre el
 #'   entrenamiento de la covariable.
+#' @param constante Si TRUE, incluye una constante (con d = 0, la media).
 pronosticar_sarima <- function(entrenamiento, h = 12, orden = c(0, 1, 1, 0, 0, 1),
                                lambda = 0, ao = character(), ls = character(),
-                               covariable = NULL, intervalos = FALSE, R = 1000) {
+                               covariable = NULL, intervalos = FALSE, R = 1000,
+                               constante = FALSE) {
   # Con ventana fija, una intervención anterior al primer mes del entrenamiento
   # sería una columna constante (0 si es AO, 1 si es LS) y se descarta.
   primer_mes <- min(entrenamiento$mes)
@@ -143,7 +145,7 @@ pronosticar_sarima <- function(entrenamiento, h = 12, orden = c(0, 1, 1, 0, 0, 1
   regresores <- c(if (length(ao)) paste0("ao_", gsub("-", "", ao)),
                   if (length(ls)) paste0("ls_", gsub("-", "", ls)), covariable)
   l <- resolver_lambda(lambda, entrenamiento$hurtos)
-  ajuste <- ajustar_sarima(datos, orden, regresores, lambda = l)
+  ajuste <- ajustar_sarima(datos, orden, regresores, lambda = l, constante = constante)
   futuro <- tsibble::new_data(entrenamiento, n = h) |> agregar_intervenciones(ao, ls)
   if (!is.null(covariable)) {
     modelo_x <- fabletools::model(entrenamiento, x = fable::ARIMA(!!rlang::sym(covariable)))

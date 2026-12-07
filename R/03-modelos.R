@@ -83,15 +83,17 @@ resumir_ajuste <- function(ajuste) {
 #' @inheritParams ajustar_sarima
 #' @param d,D Órdenes de diferenciación, fijados antes con las pruebas de raíz unitaria.
 #' @param p_max,q_max,P_max,Q_max Órdenes máximos explorados.
+#' @param constante Si TRUE, todos los modelos llevan constante (con d = 0, la media).
 #' @return tibble con una fila por especificación. La columna `avisos` guarda los
 #'   avisos de la estimación (por ejemplo, de no convergencia), separados por " | ".
 rejilla_sarima <- function(datos, regresores = character(), d = 1, D = 0,
-                           p_max = 2, q_max = 2, P_max = 1, Q_max = 1, lambda = 0) {
+                           p_max = 2, q_max = 2, P_max = 1, Q_max = 1, lambda = 0,
+                           constante = FALSE) {
   rejilla <- tidyr::expand_grid(p = 0:p_max, q = 0:q_max, P = 0:P_max, Q = 0:Q_max)
   resumen <- purrr::pmap(rejilla, function(p, q, P, Q) {
     avisos <- character()
     ajuste <- withCallingHandlers(
-      ajustar_sarima(datos, c(p, d, q, P, D, Q), regresores, lambda),
+      ajustar_sarima(datos, c(p, d, q, P, D, Q), regresores, lambda, constante),
       warning = function(w) {
         avisos <<- c(avisos, conditionMessage(w))
         invokeRestart("muffleWarning")

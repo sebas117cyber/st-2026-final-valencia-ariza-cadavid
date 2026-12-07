@@ -4,10 +4,11 @@
 #
 #   Rscript ejecutar-todo.R              usa la copia versionada de los registros
 #   Rscript ejecutar-todo.R --descargar  descarga antes una copia nueva y la compara
-#   Rscript ejecutar-todo.R --validar    vuelve a correr la validación (unos 15 min)
+#   Rscript ejecutar-todo.R --validar    vuelve a correr la validación (unos 17 min)
 #
-# La validación de origen móvil se guarda en datos/procesados/validacion.rds y
-# solo se recalcula si ese archivo no existe o si se pasa --validar.
+# La validación de origen móvil se guarda en datos/procesados/validacion.rds, y
+# la sensibilidad con d = 0 en sensibilidad_d0.rds (unos 2 min); cada una solo se
+# recalcula si su archivo no existe o si se pasa --validar.
 # ------------------------------------------------------------------------------
 
 set.seed(20261118)
@@ -53,6 +54,11 @@ if ("--validar" %in% commandArgs(trailingOnly = TRUE) || !file.exists(ruta_valid
   validacion <- correr_validacion(unir_covariable(serie, desempleo))
   saveRDS(validacion, ruta_validacion)
   message("Validación: ", round(validacion$minutos, 1), " minutos.")
+}
+ruta_d0 <- here::here("datos", "procesados", "sensibilidad_d0.rds")
+if ("--validar" %in% commandArgs(trailingOnly = TRUE) || !file.exists(ruta_d0)) {
+  set.seed(20261207)
+  saveRDS(correr_sensibilidad_d0(serie), ruta_d0)
 }
 
 # 5. Informe (HTML y PDF) con la fecha de corte por defecto -----------------------

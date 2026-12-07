@@ -448,6 +448,19 @@ mes_quiebre <- mes_texto(entrenamiento$mes[za$quiebre])
 # Sensibilidad de Zivot-Andrews al número de rezagos, que ur.za() no elige
 za_rezagos <- purrr::map_dfr(0:6, \(l) prueba_zivot_andrews(log_entrenamiento, rezagos = l))
 quiebres_za <- unique(entrenamiento$mes[za_rezagos$quiebre])
+# Alternativa d = 0: media, los tres atípicos y un cambio de nivel en el quiebre
+# de Zivot-Andrews, con la misma rejilla y regla de selección que el modelo con d = 1
+mes_ls_za <- format(as.Date(entrenamiento$mes[za$quiebre]), "%Y-%m")
+reg_d0 <- c(reg_ao, paste0("ls_", gsub("-", "", mes_ls_za)))
+entrenamiento_d0 <- agregar_intervenciones(entrenamiento, ao = meses_ao, ls = mes_ls_za)
+rejilla_d0 <- rejilla_sarima(entrenamiento_d0, regresores = reg_d0, d = 0, D = 0,
+                             constante = TRUE) |> elegir_sarima()
+elegido_d0 <- filter(rejilla_d0, elegido)
+# La validación (R/07-correr-validacion.R) usa estos órdenes y este quiebre
+stopifnot(mes_ls_za == "2017-04",
+          identical(c(elegido_d0$p, elegido_d0$q, elegido_d0$P, elegido_d0$Q), c(1L, 2L, 0L, 1L)))
+coef_d0 <- tidy(ajustar_sarima(entrenamiento_d0, c(elegido_d0$p, 0, elegido_d0$q, elegido_d0$P, 0,
+                                                   elegido_d0$Q), reg_d0, constante = TRUE))
 tabla_raiz <- bind_rows(
   pruebas_raiz_unitaria(log_entrenamiento) |> mutate(serie = "log y", .before = 1),
   raiz_corregida |> mutate(serie = "log y corregido por atípicos", .before = 1),
@@ -459,7 +472,7 @@ tabla_raiz <- bind_rows(
 
 Antes de las pruebas formales, la ACF de $\log y_t$ en el entrenamiento decae lentamente: $r_1 = `r fmt(acf_log$acf[1], 2)`$ y las autocorrelaciones siguen fuera de las bandas de $\pm 1{,}96/\sqrt{T}$ hasta el rezago `r ultimo_fuera`, sin picos en los rezagos 12 y 24 ($r_{12} = `r fmt(acf_log$acf[12], 2)`$, $r_{24} = `r fmt(acf_log$acf[24], 2)`$). Ese es el patrón de una serie no estacionaria en media y sin estacionalidad marcada.
 
-La @tbl-raiz reúne las pruebas de raíz unitaria. En el nivel del logaritmo, ADF no rechaza la raíz unitaria ($t_{\text{ADF}} = `r fmt(tabla_raiz$estadistico[1], 2)`$, frente a un valor crítico de $-2{,}89$) y KPSS rechaza la estacionariedad, pero PP sí rechaza la raíz unitaria. Como los cambios de nivel y los atípicos no modelados distorsionan estas pruebas [@perron1989], se repitieron sobre el logaritmo corregido por los tres atípicos de 2012, con sus efectos estimados en la iteración 3 de la @tbl-iteraciones. En esa serie las tres pruebas coinciden: ADF ($t_{\text{ADF}} = `r fmt(raiz_corregida$estadistico[1], 2)`$) y PP `r ifelse(raiz_corregida$rechaza_h0[2], 'rechazan', 'no rechazan')` la raíz unitaria y KPSS `r ifelse(raiz_corregida$rechaza_h0[3], 'rechaza', 'no rechaza')` la estacionariedad, de modo que el rechazo de PP en la serie original se debía a los atípicos. La prueba de @zivot1992, que admite un cambio de nivel en una fecha que ella misma estima, `r ifelse(za$rechaza_h0, "rechaza", "no rechaza")` la raíz unitaria con `r za$rezagos` rezagos, los mismos que elige el ADF ($`r fmt(za$estadistico, 3)`$, frente a un valor crítico de $`r fmt(za$valor_critico, 2)`$; quiebre estimado en `r mes_quiebre`). El resultado depende de los rezagos: con entre 0 y 6 rechaza en `r sum(za_rezagos$rechaza_h0)` de 7 casos, `r ifelse(length(quiebres_za) == 1, paste("y el quiebre siempre cae en", mes_quiebre), "y la fecha del quiebre cambia")`. Así, la prueba no descarta que la persistencia del nivel se deba a un cambio de nivel alrededor de la integración de registros de 2017 [@rodriguez2018], aunque el cambio de nivel en enero de 2017 no mejoró el AICc (@tbl-iteraciones). En la primera diferencia las tres pruebas indican estacionariedad. Se tomó $d = 1$. Para la parte estacional, la prueba OCSB `r ifelse(ocsb$rechaza_h0, 'rechaza', 'no rechaza')` la raíz unitaria estacional ($`r fmt(ocsb$estadistico, 2)`$, frente a un valor crítico de $`r fmt(ocsb$valor_critico, 2)`$), y la fuerza estacional, $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, queda lejos del umbral de 0,64; las dos coinciden en no tomar diferencia estacional ($D = 0$).
+La @tbl-raiz reúne las pruebas de raíz unitaria. En el nivel del logaritmo, ADF no rechaza la raíz unitaria ($t_{\text{ADF}} = `r fmt(tabla_raiz$estadistico[1], 2)`$, frente a un valor crítico de $-2{,}89$) y KPSS rechaza la estacionariedad, pero PP sí rechaza la raíz unitaria. Como los cambios de nivel y los atípicos no modelados distorsionan estas pruebas [@perron1989], se repitieron sobre el logaritmo corregido por los tres atípicos de 2012, con sus efectos estimados en la iteración 3 de la @tbl-iteraciones. En esa serie las tres pruebas coinciden: ADF ($t_{\text{ADF}} = `r fmt(raiz_corregida$estadistico[1], 2)`$) y PP `r ifelse(raiz_corregida$rechaza_h0[2], 'rechazan', 'no rechazan')` la raíz unitaria y KPSS `r ifelse(raiz_corregida$rechaza_h0[3], 'rechaza', 'no rechaza')` la estacionariedad, de modo que el rechazo de PP en la serie original se debía a los atípicos. La prueba de @zivot1992, que admite un cambio de nivel en una fecha que ella misma estima, `r ifelse(za$rechaza_h0, "rechaza", "no rechaza")` la raíz unitaria con `r za$rezagos` rezagos, los mismos que elige el ADF ($`r fmt(za$estadistico, 3)`$, frente a un valor crítico de $`r fmt(za$valor_critico, 2)`$; quiebre estimado en `r mes_quiebre`). El resultado depende de los rezagos: con entre 0 y 6 rechaza en `r sum(za_rezagos$rechaza_h0)` de 7 casos, `r ifelse(length(quiebres_za) == 1, paste("y el quiebre siempre cae en", mes_quiebre), "y la fecha del quiebre cambia")`. Así, la prueba no descarta que la persistencia del nivel se deba a un cambio de nivel alrededor de la integración de registros de 2017 [@rodriguez2018], aunque el cambio de nivel en enero de 2017 no mejoró el AICc (@tbl-iteraciones). Para ver qué implica la alternativa, se aplicaron la rejilla y la regla de selección de la sección siguiente con $d = 0$, una media, los tres atípicos y un cambio de nivel en `r mes_quiebre`. La regla elige el SARIMA(`r elegido_d0$p`,0,`r elegido_d0$q`)(`r elegido_d0$P`,0,`r elegido_d0$Q`)$_{12}$, con $\hat\phi_1 = `r fmt(coef_d0$estimate[coef_d0$term == "ar1"], 3)`$, casi en la frontera de la estacionariedad, y un cambio de nivel que no es significativo ($t = `r fmt(coef_d0$statistic[startsWith(coef_d0$term, "ls_")], 2)`$): el modelo estacionario reproduce casi una raíz unitaria en lugar de explicar la persistencia con el quiebre. Esa alternativa se lleva a la validación como sensibilidad. En la primera diferencia las tres pruebas indican estacionariedad. Se tomó $d = 1$. Para la parte estacional, la prueba OCSB `r ifelse(ocsb$rechaza_h0, 'rechaza', 'no rechaza')` la raíz unitaria estacional ($`r fmt(ocsb$estadistico, 2)`$, frente a un valor crítico de $`r fmt(ocsb$valor_critico, 2)`$), y la fuerza estacional, $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, queda lejos del umbral de 0,64; las dos coinciden en no tomar diferencia estacional ($D = 0$).
 
 ```{r}
 #| label: tbl-raiz
@@ -516,7 +529,7 @@ elegido <- filter(rejilla, elegido)
 orden_elegido <- c(elegido$p, 1, elegido$q, elegido$P, 0, elegido$Q)
 ```
 
-Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, las rejillas con los cuatro valores de $\lambda$ (la del logaritmo es la de la @tbl-rejilla) y la versión con deriva, se exploraron `r 5 + sum(purrr::map_int(rejillas_lambda, nrow)) + 1` especificaciones.
+Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, las rejillas con los cuatro valores de $\lambda$ (la del logaritmo es la de la @tbl-rejilla) la versión con deriva y la rejilla con $d = 0$, se exploraron `r 5 + sum(purrr::map_int(rejillas_lambda, nrow)) + 1 + nrow(rejilla_d0)` especificaciones.
 
 ```{r}
 #| label: tbl-rejilla
@@ -632,15 +645,22 @@ ef <- setNames(error_factor$mae_F, error_factor$metodo)
 # Sensibilidad: sin los orígenes cuyo horizonte toca 2020, y ventana fija de 96 meses
 v_sin2020 <- excluir_origenes(v_crec, 2020)
 v_fija <- validacion$fija
+# Sensibilidad al orden de integración: el SARIMA con d = 0 y cambio de nivel en
+# 2017 (R/07-correr-validacion.R) en los mismos orígenes, con los mismos referentes
+d0 <- readRDS(here::here("datos", "procesados", "sensibilidad_d0.rds"))
+v_d0 <- list(horizontes = bind_rows(v_crec$horizontes, d0$horizontes),
+             totales = bind_rows(v_crec$totales, d0$totales), ventana = "creciente")
 sensibilidad <- list(`Creciente, 73 orígenes` = v_crec,
                      `Creciente, sin 2020` = v_sin2020,
                      `Fija de 96 meses, 73 orígenes` = v_fija,
-                     `Fija de 96 meses, sin 2020` = excluir_origenes(v_fija, 2020))
+                     `Fija de 96 meses, sin 2020` = excluir_origenes(v_fija, 2020),
+                     `Creciente, d = 0 con cambio de nivel en 2017` = v_d0)
 tabla_sens <- purrr::imap_dfr(sensibilidad, function(v, nombre) {
-  cr <- criterio_respuesta(v, "sarima", refs, referentes_dm = "tendencia_lineal")
+  modelo <- if (grepl("d = 0", nombre)) "sarima_d0" else "sarima"
+  cr <- criterio_respuesta(v, modelo, refs, referentes_dm = "tendencia_lineal")
   mt <- resumen_validacion(v)$total
   tibble(Diseño = nombre, N = mt$N[1],
-         SARIMA = mt$mase_total[mt$metodo == "sarima"],
+         SARIMA = mt$mase_total[mt$metodo == modelo],
          `Holt–Winters` = mt$mase_total[mt$metodo == "holt_winters"],
          `Naive estacional` = mt$mase_total[mt$metodo == "naive_estacional"],
          `Tendencia lineal` = mt$mase_total[mt$metodo == "tendencia_lineal"],
@@ -648,6 +668,7 @@ tabla_sens <- purrr::imap_dfr(sensibilidad, function(v, nombre) {
          Respuesta = ifelse(cr$respuesta, "Sí", "No"))
 })
 sin2020 <- tabla_sens[2, ]
+dm_d0 <- dm_total(v_d0, "sarima", "sarima_d0")
 cr_sin2020 <- criterio_respuesta(v_sin2020, "sarima", refs, referentes_dm = "tendencia_lineal")
 # Potencia: diferencia de MASE_S que DM detectaría con probabilidad 0,8 al 5 %
 dif_detectable <- function(fila) (qt(0.95, fila$N - 1) + qt(0.80, fila$N - 1)) * fila$ee /
@@ -685,9 +706,11 @@ mase_total |>
 
 La diferencia entre el SARIMA y el naive estacional se concentra en 2020. Los orígenes de abril a agosto de 2020 incluyen en el entrenamiento la caída de abril, y el SARIMA, que actualiza el nivel con el MA(1), pronosticó totales entre 615 y 840 hurtos cuando se observaron más de 900. El naive estacional, en cambio, repite el total de los doce meses anteriores, en el que la caída de abril pesa un mes de doce. Al excluir los `r 73 - sin2020$N` orígenes cuyo horizonte toca 2020, el orden se invierte: el SARIMA tiene el menor MASE del total (`r fmt(sin2020$SARIMA, 3)`, frente a `r fmt(sin2020$"Naive estacional", 3)` del naive estacional) y la respuesta sería `r ifelse(cr_sin2020$respuesta, "afirmativa", "negativa")` (@tbl-sensibilidad). Con la ventana fija de 96 meses los resultados casi no cambian: el MASE del total del SARIMA es `r fmt(tabla_sens$SARIMA[3], 3)` y el del naive estacional `r fmt(tabla_sens$"Naive estacional"[3], 3)`. Esa sensibilidad a 2020 no cambia la respuesta, que se fijó sobre los 73 orígenes, pero sí indica que la ventaja del naive depende de un solo episodio. En 2024 ocurre lo contrario: el total cayó de unos 1 100 a unos 950 hurtos y los dos métodos sobrestimaron, el SARIMA algo más.
 
+La última fila de la @tbl-sensibilidad cambia el orden de integración. Con $d = 0$, una media y el cambio de nivel de 2017 que sugiere Zivot y Andrews, el MASE del total es `r fmt(tabla_sens$SARIMA[5], 3)`, frente a `r fmt(tabla_sens$SARIMA[1], 3)` del SARIMA con $d = 1$; la diferencia no es significativa (valor p de `r fmt(dm_d0$valor_p, 2)` para $H_1$: el SARIMA con $d = 1$ es más preciso), y la respuesta `r ifelse(tabla_sens$Respuesta[5] == "Sí", "sería afirmativa", "sigue siendo negativa")`. La elección de $d$ no cambia la conclusión.
+
 ```{r}
 #| label: tbl-sensibilidad
-#| tbl-cap: "Sensibilidad del MASE del total y de la respuesta a la ventana de estimación y a los orígenes cuyo horizonte incluye 2020. El valor p es el de Diebold y Mariano del SARIMA frente a la tendencia lineal."
+#| tbl-cap: "Sensibilidad del MASE del total y de la respuesta a la ventana de estimación, a los orígenes cuyo horizonte incluye 2020 y al orden de integración. En la última fila, la columna SARIMA es el modelo con d = 0. El valor p es el de Diebold y Mariano del SARIMA frente a la tendencia lineal."
 knitr::kable(tabla_sens, digits = 3)
 ```
 
