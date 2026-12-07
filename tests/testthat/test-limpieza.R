@@ -56,3 +56,13 @@ test_that("unir la covariable falla si falta algún mes", {
   x4 <- tsibble::tsibble(mes = tsibble::yearmonth("2011-01") + 0:5, desempleo = 1:6, index = mes)
   expect_equal(unir_covariable(s, x4)$desempleo, 1:4)
 })
+
+test_that("todo municipio con hurtos tiene polígono en GADM y no se pierden hurtos", {
+  participacion <- readr::read_csv(here::here("datos", "procesados", "participacion_municipios_autos.csv"),
+                                   show_col_types = FALSE)
+  mapa <- mapa_participacion(participacion)
+  expect_equal(nrow(mapa), 125)
+  expect_equal(sum(mapa$hurtos, na.rm = TRUE), sum(participacion$hurtos))
+  expect_error(mapa_participacion(tibble::tibble(municipio = "Gotham", hurtos = 1, proporcion = 1)),
+               "sin polígono")
+})

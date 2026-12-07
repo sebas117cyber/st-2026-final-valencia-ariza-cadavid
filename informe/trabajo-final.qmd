@@ -90,7 +90,7 @@ mes_texto <- function(m) {
 
 La serie es el número mensual de hurtos de automóviles (artículo 239 del Código Penal, modalidad automotores) denunciados a la Policía Nacional en Medellín, según la fecha del hecho. Los registros provienen del SIEDCO de la DIJIN y se publican en datos abiertos [@policia2026]; la serie mensual se obtiene con código en R contando los registros de cada mes. El conjunto de Antioquia cubre de enero de 2010 a julio de 2026 y suma 28 403 hurtos de automóviles, cifra que coincide con el total del portal; 18 824 de ellos ocurrieron en Medellín.
 
-Entre 2011 y 2025, el Valle de Aburrá concentra el `r fmt(100 * sum(participacion$proporcion[participacion$valle_aburra]), 1)` % de los `r fmt(sum(participacion$hurtos))` hurtos de automóviles del departamento, y Medellín sola el `r fmt(100 * participacion$proporcion[1], 1)` % (@tbl-municipios). El municipio que sigue, `r participacion$municipio[2]`, no llega al `r ceiling(100 * participacion$proporcion[2])` %. Por esta razón se pronostica la serie de la ciudad.
+Entre 2011 y 2025, el Valle de Aburrá concentra el `r fmt(100 * sum(participacion$proporcion[participacion$valle_aburra]), 1)` % de los `r fmt(sum(participacion$hurtos))` hurtos de automóviles del departamento, y Medellín sola el `r fmt(100 * participacion$proporcion[1], 1)` % (@tbl-municipios). El municipio que sigue, `r participacion$municipio[2]`, no llega al `r ceiling(100 * participacion$proporcion[2])` %. La @fig-mapa muestra que los hurtos se concentran en el Valle de Aburrá y que fuera de él ningún municipio pasa del 2 %. Por esta razón se pronostica la serie de la ciudad.
 
 ```{r}
 #| label: tbl-municipios
@@ -102,84 +102,17 @@ participacion |>
                col.names = c("Municipio", "Hurtos", "Participación (%)", "Valle de Aburrá"))
 ```
 
-```{r}
-library(dplyr)
-library(sf)
-library(leaflet)
-library(geodata) 
-
-
-colombia_mun <- gadm(country = "COL", level = 2, path = tempdir()) %>% 
-  st_as_sf() %>% 
-  filter(NAME_1 == "Antioquia")
-
-
-limpiar_texto <- function(x) {
-  x %>% 
-    gsub("\\s*\\(CT\\)", "", .) %>% # Quita "(CT)"
-    iconv(from = "UTF-8", to = "ASCII//TRANSLIT") %>% 
-    tolower() %>% 
-    trimws()
-}
-
-datos_mapa <- participacion %>%
-  select(municipio, hurtos, proporcion) %>% # Excluimos valle_aburra
-  mutate(muni_join = limpiar_texto(municipio))
-
-colombia_mun <- colombia_mun %>%
-  mutate(muni_join = limpiar_texto(NAME_2))
-
-# 3. Unir el mapa con tus datos
-antioquia_datos <- colombia_mun %>%
-  left_join(datos_mapa, by = "muni_join")
-
-
-bins <- c(0, 0.005, 0.02, 0.10, 1)
-etiquetas <- c(
-  "Bajo (0% - 0.5%)", 
-  "Medio (0.5% - 2%)", 
-  "Alto (2% - 10%)", 
-  "Muy Alto (> 10%)"
-)
-
-paleta <- colorBin(
-  palette = "Reds", 
-  domain = antioquia_datos$proporcion,
-  bins = bins,
-  na.color = "#808080" 
-)
-
-
-leaflet(antioquia_datos) %>%
-
-  addProviderTiles(providers$CartoDB.Positron) %>% 
-  
-  addPolygons(
-    fillColor = ~paleta(proporcion),
-    weight = 1,
-    opacity = 1,
-    color = "#666666",       
-    fillOpacity = 0.75,
-    highlightOptions = highlightOptions(
-      weight = 2,
-      color = "#000000",
-      fillOpacity = 0.9,
-      bringToFront = TRUE
-    ),
-    label = ~paste0(
-      NAME_2, ": ", 
-      ifelse(is.na(proporcion), "Sin datos", paste0(round(proporcion * 100, 4), "% (", hurtos, " hurtos)"))
-    )
-  ) %>%
-  addLegend(
-    position = "bottomright",
-    pal = paleta,
-    values = ~proporcion,
-    title = "Proporción hurto de carros<br>Antioquia (2011 - 2026)",
-    labFormat = function(type, cuts, p) { return(etiquetas) },
-    na.label = "Sin datos registrados",
-    opacity = 0.8
-  )
+```{r fig-mapa, fig.cap = "Participación de cada municipio de Antioquia en los hurtos de automóviles denunciados en el departamento, de enero de 2011 a diciembre de 2025. En gris, los municipios sin hurtos registrados en el periodo."}
+mapa <- mapa_participacion(participacion) |>
+  mutate(rango = cut(proporcion, breaks = c(0, 0.005, 0.02, 0.10, 1),
+                     labels = c("Bajo (0 a 0,5 %)", "Medio (0,5 a 2 %)",
+                                "Alto (2 a 10 %)", "Muy alto (más de 10 %)")))
+ggplot(mapa) +
+  geom_sf(aes(fill = rango), colour = "grey40", linewidth = 0.2) +
+  scale_fill_brewer(palette = "Reds", na.value = "grey80", na.translate = TRUE,
+                    labels = function(x) ifelse(is.na(x), "Sin hurtos", x)) +
+  labs(fill = "Participación") +
+  theme_void()
 ```
 
 La muestra va de enero de 2011 a `r mes_texto(max(serie$mes))`, con $T = `r nrow(serie)`$ meses y `r fmt(sum(serie$hurtos))` hurtos. El año 2010 queda fuera porque parece incompleto (815 hurtos, frente a 2 001 en 2011), y los meses de 2026 porque la fuente aún consolida sus cifras; el informe está parametrizado por la fecha de corte para extender la muestra cuando se consoliden.

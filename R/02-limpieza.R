@@ -135,3 +135,37 @@ unir_covariable <- function(serie, covariable) {
   if (length(faltan)) stop("La covariable no cubre ", length(faltan), " meses de la serie.", call. = FALSE)
   unida
 }
+
+#' Polígonos de los municipios de Antioquia con su participación en los hurtos
+#'
+#' Lee la capa municipal de GADM 4.1 desde el zip versionado en datos/crudos/
+#' y la une con participacion_municipios(). Los nombres se comparan sin tildes,
+#' mayúsculas ni espacios, porque GADM escribe "LaEstrella" y la fuente
+#' "La Estrella". Cuatro nombres de la fuente difieren además en GADM; "San
+#' Pedro" es San Pedro de los Milagros, porque San Pedro de Urabá aparece en la
+#' fuente con su nombre completo.
+#'
+#' @param participacion Salida de participacion_municipios().
+#' @param ruta Zip de GADM con gadm41_COL_2.json.
+#' @return sf con un polígono por municipio de Antioquia y las columnas de
+#'   `participacion` (NA donde no hubo hurtos en el periodo).
+mapa_participacion <- function(participacion,
+                               ruta = here::here("datos", "crudos", "gadm41_COL_2.json.zip")) {
+  clave <- function(x) {
+    x <- gsub(" (CT)", "", x, fixed = TRUE)
+    gsub(" ", "", tolower(iconv(x, "UTF-8", "ASCII//TRANSLIT")), fixed = TRUE)
+  }
+  equivalencias <- c(sanpedro = "sanpedrodelosmilagros", elsantuario = "santuario",
+                     sopetran = "elsopetran", carolina = "carolinadelprincipe")
+  participacion$clave <- clave(participacion$municipio)
+  cambia <- participacion$clave %in% names(equivalencias)
+  participacion$clave[cambia] <- equivalencias[participacion$clave[cambia]]
+  poligonos <- sf::st_read(paste0("/vsizip/", ruta, "/gadm41_COL_2.json"), quiet = TRUE)
+  poligonos <- poligonos[poligonos$NAME_1 == "Antioquia", "NAME_2"]
+  poligonos$clave <- clave(poligonos$NAME_2)
+  sin_poligono <- setdiff(participacion$clave, poligonos$clave)
+  if (length(sin_poligono)) {
+    stop("Municipios sin polígono en GADM: ", paste(sin_poligono, collapse = ", "), call. = FALSE)
+  }
+  dplyr::left_join(poligonos, participacion, by = "clave")
+}
