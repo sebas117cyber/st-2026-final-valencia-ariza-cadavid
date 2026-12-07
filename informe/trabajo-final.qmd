@@ -60,7 +60,7 @@ set.seed(20261118)
 options(OutDec = ",", knitr.kable.NA = "")
 
 for (f in c("02-limpieza.R", "03-modelos.R", "04-diagnostico.R", "05-referentes.R",
-           "06-validacion.R")) {
+           "06-validacion.R", "08-entrega.R")) {
   source(here::here("R", f), encoding = "UTF-8")
 }
 desempleo <- readr::read_csv(here::here("datos", "procesados", "desempleo_medellin_am.csv"),
@@ -763,57 +763,56 @@ cobert |>
 
 ## Pronóstico con la fecha de corte
 
-Aunque la respuesta es negativa, el SARIMA tiene el menor error mes a mes y se reporta su pronóstico, que es el que entrega la aplicación del objetivo 5; el factor de tendencia del naive estacional es 1 por construcción.
+La validación no respalda reemplazar el naive estacional por el SARIMA en el total de doce meses, así que el producto los entrega con papeles distintos. El naive estacional es la recomendación para el factor de tendencia, que vale 1 por construcción, y el SARIMA es el complemento mes a mes, donde sí tuvo el menor error. Esta sección y la aplicación del objetivo 5 usan la misma función, `pronostico_entrega()` de `R/08-entrega.R`.
 
 ```{r pronostico}
-corte <- yearmonth(params$fecha_corte)
-datos_corte <- agregar_intervenciones(serie, ao = meses_ao)
-ajuste_corte <- ajustar_sarima(datos_corte, orden_elegido, reg_ao)
-futuro <- new_data(serie, n = params$horizonte) |> agregar_intervenciones(ao = meses_ao)
-y_hat_corte <- forecast(ajuste_corte, new_data = futuro)$.mean
+# pronostico_entrega() fija la especificación elegida en el entrenamiento
+stopifnot(identical(orden_elegido, c(0, 1, 1, 0, 0, 1)))
 set.seed(20261203)
-intervalos_corte <- intervalos_simulados(ajuste_corte, futuro, R = 5000)
-M_corte <- sum(tail(serie$hurtos, 12))
-S_corte <- sum(y_hat_corte)
-iv_total <- filter(intervalos_corte, objetivo == "total", tipo == tipo_intervalo)
-coef_corte <- tidy(ajuste_corte)
+entrega <- pronostico_entrega(serie, params$fecha_corte, params$horizonte, tipo = tipo_intervalo)
+corte <- entrega$corte
+M_corte <- entrega$M
+tot_naive <- filter(entrega$totales, metodo == "naive_estacional")
+tot_sar <- filter(entrega$totales, metodo == "sarima")
+coef_corte <- entrega$coeficientes
+contiene_1 <- tot_sar$factor_inf_95 <= 1 & 1 <= tot_sar$factor_sup_95
 ```
 
-Con los datos hasta `r mes_texto(corte)` se reestimó el SARIMA(0,1,1)(0,0,1)~12~ con los tres atípicos de 2012, sin cambiar su especificación ($\hat\theta_1 = `r fmt(coef_corte$estimate[1], 3)`$, $\hat\Theta_1 = `r fmt(coef_corte$estimate[2], 3)`$). Para los doce meses siguientes pronostica `r fmt(S_corte)` hurtos, frente a `r fmt(M_corte)` en los doce meses anteriores: el factor de tendencia es $\hat F = `r fmt(S_corte / M_corte, 3)`$, con intervalo al 95 % de `r fmt(iv_total$inf[iv_total$nivel == 95] / M_corte, 2)` a `r fmt(iv_total$sup[iv_total$nivel == 95] / M_corte, 2)` (@tbl-pronostico y @fig-pronostico). Los intervalos son `r ifelse(tipo_intervalo == "gaussiano", "gaussianos", "por bootstrap")`, de `r fmt(5000)` trayectorias simuladas, porque fueron los de mejor cobertura en la validación; no incluyen la incertidumbre de los parámetros.
+Con los datos hasta `r mes_texto(corte)`, en los doce meses anteriores hubo `r fmt(M_corte)` hurtos. **Recomendación:** el naive estacional pronostica el mismo total para los doce meses siguientes, es decir, un factor de tendencia de 1, con intervalo al 95 % de `r fmt(tot_naive$inf_95)` a `r fmt(tot_naive$sup_95)` hurtos (un factor de `r fmt(tot_naive$factor_inf_95, 2)` a `r fmt(tot_naive$factor_sup_95, 2)`). **Complemento:** el SARIMA(0,1,1)(0,0,1)~12~ con los tres atípicos de 2012, reestimado sin cambiar su especificación ($\hat\theta_1 = `r fmt(coef_corte$estimate[1], 3)`$, $\hat\Theta_1 = `r fmt(coef_corte$estimate[2], 3)`$), pronostica `r fmt(tot_sar$total)` hurtos, un factor de $\hat F = `r fmt(tot_sar$factor, 3)`$ con intervalo al 95 % de `r fmt(tot_sar$factor_inf_95, 2)` a `r fmt(tot_sar$factor_sup_95, 2)` (@tbl-pronostico y @fig-pronostico). `r if (contiene_1) "Ese intervalo contiene el 1: el pronóstico del SARIMA no distingue el próximo año del anterior, que es justamente lo que supone el naive estacional. Su factor, por tanto, no justifica apartarse de 1, y lo que aporta es el perfil mensual, que sirve para el seguimiento de la siniestralidad durante la vigencia." else "Ese intervalo no contiene el 1, de modo que el SARIMA anticipa un cambio frente al año anterior; aun así, en la validación no fue más preciso que el naive estacional en el total, y su factor se reporta como señal de alerta, no como reemplazo del factor recomendado."` Los intervalos son `r ifelse(tipo_intervalo == "gaussiano", "gaussianos", "por bootstrap")`, de `r fmt(5000)` trayectorias simuladas, porque fueron los de mejor cobertura del SARIMA en la validación; no incluyen la incertidumbre de los parámetros.
 
 ```{r}
 #| label: tbl-pronostico
-#| tbl-cap: "Pronóstico del SARIMA elegido para los doce meses siguientes a la fecha de corte, con intervalos al 80 y 95 %"
-iv_mes <- intervalos_corte |>
-  filter(tipo == tipo_intervalo) |>
-  mutate(h = ifelse(objetivo == "total", 13L, h)) |>
-  pivot_wider(id_cols = h, names_from = nivel, values_from = c(inf, sup))
-tibble(h = 1:13,
-       Periodo = c(format(futuro$mes), "Total de 12 meses"),
-       Pronóstico = c(y_hat_corte, S_corte)) |>
-  left_join(iv_mes, by = "h") |>
-  bind_rows(tibble(h = 14, Periodo = "Factor de tendencia", Pronóstico = S_corte / M_corte,
-                   inf_80 = iv_total$inf[iv_total$nivel == 80] / M_corte,
-                   sup_80 = iv_total$sup[iv_total$nivel == 80] / M_corte,
-                   inf_95 = iv_total$inf[iv_total$nivel == 95] / M_corte,
-                   sup_95 = iv_total$sup[iv_total$nivel == 95] / M_corte)) |>
-  mutate(across(c(Pronóstico, inf_80, sup_80, inf_95, sup_95),
-                ~ ifelse(h == 14, fmt(.x, 3), fmt(.x, 0)))) |>
+#| tbl-cap: "Pronóstico mensual del SARIMA elegido después de la fecha de corte, y total y factor de tendencia de los doce meses siguientes con el naive estacional (recomendado) y con el SARIMA, con intervalos al 80 y 95 %"
+filas_total <- entrega$totales |>
+  mutate(Periodo = ifelse(metodo == "naive_estacional", "Total de 12 meses, naive estacional (recomendado)",
+                          "Total de 12 meses, SARIMA")) |>
+  select(Periodo, Pronóstico = total, inf_80, sup_80, inf_95, sup_95)
+filas_factor <- entrega$totales |>
+  mutate(Periodo = ifelse(metodo == "naive_estacional", "Factor de tendencia, naive estacional (recomendado)",
+                          "Factor de tendencia, SARIMA")) |>
+  select(Periodo, Pronóstico = factor, inf_80 = factor_inf_80, sup_80 = factor_sup_80,
+         inf_95 = factor_inf_95, sup_95 = factor_sup_95)
+entrega$mensual |>
+  transmute(Periodo = mes_texto(mes), Pronóstico = pronostico, inf_80, sup_80, inf_95, sup_95) |>
+  bind_rows(filas_total) |>
+  mutate(across(-Periodo, \(x) fmt(x, 0))) |>
+  bind_rows(mutate(filas_factor, across(-Periodo, \(x) fmt(x, 3)))) |>
   select(Periodo, Pronóstico, `80 % inf.` = inf_80, `80 % sup.` = sup_80,
          `95 % inf.` = inf_95, `95 % sup.` = sup_95) |>
   knitr::kable(align = "lrrrrr")
 ```
 
-```{r fig-pronostico, fig.cap = "Hurtos mensuales desde 2022 y pronóstico del SARIMA elegido para los doce meses siguientes a la fecha de corte, con intervalos al 80 y 95 %."}
-bandas <- intervalos_corte |>
-  filter(tipo == tipo_intervalo, objetivo == "mes") |>
-  mutate(mes = as.Date(futuro$mes[h]))
+```{r fig-pronostico, fig.cap = "Hurtos mensuales en los cuatro años anteriores a la fecha de corte y pronóstico mensual del SARIMA elegido después de ella, con intervalos al 80 y 95 %. La línea punteada es el promedio mensual que implica el factor recomendado de 1: el total de los doce meses anteriores dividido entre 12."}
+bandas <- entrega$mensual |>
+  pivot_longer(c(inf_80, sup_80, inf_95, sup_95), names_to = c(".value", "nivel"), names_sep = "_") |>
+  mutate(mes = as.Date(mes))
 ggplot() +
-  geom_ribbon(data = filter(bandas, nivel == 95), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.2) +
-  geom_ribbon(data = filter(bandas, nivel == 80), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.35) +
-  geom_line(data = filter(as_tibble(serie), mes >= yearmonth("2022-01")) |> mutate(mes = as.Date(mes)),
+  geom_ribbon(data = filter(bandas, nivel == "95"), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.2) +
+  geom_ribbon(data = filter(bandas, nivel == "80"), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.35) +
+  geom_line(data = filter(as_tibble(serie), mes > corte - 48) |> mutate(mes = as.Date(mes)),
             aes(mes, hurtos), colour = "grey30") +
-  geom_line(data = tibble(mes = as.Date(futuro$mes), y = y_hat_corte), aes(mes, y), colour = "steelblue4") +
+  geom_line(data = mutate(entrega$mensual, mes = as.Date(mes)), aes(mes, pronostico), colour = "steelblue4") +
+  geom_hline(yintercept = M_corte / 12, linetype = "dotted", colour = "grey30") +
   labs(x = NULL, y = "Hurtos por mes") +
   theme_minimal()
 ```
