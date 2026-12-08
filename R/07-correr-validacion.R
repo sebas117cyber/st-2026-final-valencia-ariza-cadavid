@@ -43,3 +43,22 @@ correr_validacion <- function(serie, R = 1000, semilla = 20261203) {
   list(creciente = creciente, fija = fija, R = R, semilla = semilla,
        minutos = as.numeric(difftime(Sys.time(), inicio, units = "mins")))
 }
+
+#' Sensibilidad al orden de integración: d = 0 con un cambio de nivel en 2017
+#'
+#' Zivot-Andrews rechaza la raíz unitaria con algunos rezagos y ubica el quiebre
+#' en abril de 2017. La alternativa es un SARIMA estacionario con media, los
+#' atípicos de 2012 y un cambio de nivel en abril de 2017; sus órdenes,
+#' (1,0,2)(0,0,1)12, salen de la misma rejilla y regla de selección del informe
+#' aplicadas al entrenamiento inicial con d = 0. Se valida con los mismos 73
+#' orígenes y ventana creciente que el diseño, sin intervalos.
+#'
+#' @param serie tsibble con `mes` y `hurtos`.
+#' @return Salida de validacion_origen_movil() con el método `sarima_d0`.
+correr_sensibilidad_d0 <- function(serie) {
+  ao <- c("2012-09", "2012-11", "2012-12")
+  validacion_origen_movil(serie, list(
+    sarima_d0 = function(e) pronosticar_sarima(e, orden = c(1, 0, 2, 0, 0, 1), ao = ao,
+                                               ls = "2017-04", constante = TRUE)
+  ))
+}

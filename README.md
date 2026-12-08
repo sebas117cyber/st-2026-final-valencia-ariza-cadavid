@@ -18,7 +18,9 @@ renv::restore()            # instala las versiones exactas de renv.lock
 
 Si `quarto` no está en el PATH de R, defina `QUARTO_R` o renderice a mano con
 `quarto render informe/trabajo-final.qmd`. Para otra fecha de corte:
-`quarto render informe/trabajo-final.qmd -P fecha_corte:2024-12`.
+`quarto render informe/trabajo-final.qmd -P fecha_corte:2024-12`. El informe ya
+renderizado con los cortes de diciembre de 2024 y diciembre de 2025 está en
+`informe/renderizados/`.
 
 ## Ejecución
 
@@ -29,8 +31,22 @@ Rscript ejecutar-todo.R --validar    # vuelve a correr la validación de origen 
 ```
 
 La validación (73 orígenes, cinco métodos, ventanas creciente y fija, 1000
-trayectorias por intervalo) tarda unos 15 minutos y se guarda en
-`datos/procesados/validacion.rds`; el informe lee ese archivo.
+trayectorias por intervalo) tarda unos 17 minutos y se guarda en
+`datos/procesados/validacion.rds`; la sensibilidad con d = 0 tarda unos 2
+minutos y se guarda en `datos/procesados/sensibilidad_d0.rds`. El informe lee
+esos archivos. El script termina renderizando el informe con la fecha de corte
+por defecto y los PDF con los dos cortes.
+
+## Aplicación
+
+```r
+shiny::runApp("app")
+```
+
+Recibe la fecha de corte y el horizonte y devuelve el factor de tendencia
+recomendado (naive estacional) y el del SARIMA, con sus intervalos, una lectura
+en texto, el pronóstico mensual y su gráfico. El manual está en
+[`app/README.md`](app/README.md).
 
 ## Estructura
 
@@ -38,8 +54,11 @@ trayectorias por intervalo) tarda unos 15 minutos y se guarda en
 ├── README.md
 ├── renv.lock               entorno declarado
 ├── ejecutar-todo.R         script maestro
+├── app/
+│   ├── app.R               aplicación Shiny para el área actuarial (OE5)
+│   └── README.md           manual de la aplicación
 ├── datos/
-│   ├── crudos/             registros de datos.gov.co y anexo GEIH del DANE, sin tocar
+│   ├── crudos/             registros de datos.gov.co, anexo GEIH del DANE y polígonos de GADM, sin tocar
 │   └── procesados/         series que produce el código, nunca editadas a mano
 ├── R/
 │   ├── 01-descarga.R       descarga desde la API de datos.gov.co
@@ -48,13 +67,16 @@ trayectorias por intervalo) tarda unos 15 minutos y se guarda en
 │   ├── 04-diagnostico.R    raíz unitaria y diagnóstico de residuos
 │   ├── 05-referentes.R     pronosticadores: SARIMA, Holt-Winters (ETS), naive estacional, recta sobre totales
 │   ├── 06-validacion.R     origen móvil, MASE, cobertura, Diebold-Mariano (HLN) y Clark-West
-│   ├── 07-correr-validacion.R  pronosticadores del diseño y corrida de la validación
+│   ├── 07-correr-validacion.R  pronosticadores del diseño, validación y sensibilidad con d = 0
+│   ├── 08-entrega.R        pronóstico que se entrega (naive estacional y SARIMA), común al informe y la app
 │   └── util-*.R            funciones de los talleres del curso
 ├── tests/testthat/         pruebas de las funciones propias
 ├── exploratorio/           análisis exploratorio por municipio
 └── informe/
-    ├── trabajo-final.qmd   informe en Quarto
-    └── referencias.bib
+    ├── trabajo-final.qmd   informe en Quarto, parametrizado por fecha de corte y horizonte
+    ├── renderizados/       PDF con los cortes de diciembre de 2024 y diciembre de 2025
+    ├── referencias.bib
+    └── apa.csl
 ```
 
 ## Datos
@@ -70,3 +92,7 @@ Covariable: DANE, Gran Encuesta Integrada de Hogares, anexo de mercado laboral
 de octubre de 2026 (`anex-GEIH-oct2026.xlsx`, publicado el 30 de noviembre de
 2026), hoja *Total 23 ciudades A.M. Trim*: tasa de desocupación de Medellín A.M.
 por trimestre móvil desde enero–marzo de 2007.
+
+Mapa: GADM 4.1, límites municipales de Colombia (`gadm41_COL_2.json.zip`,
+descargado el 7 de diciembre de 2026 de <https://gadm.org>), usado solo para la
+figura de participación de los municipios de Antioquia.

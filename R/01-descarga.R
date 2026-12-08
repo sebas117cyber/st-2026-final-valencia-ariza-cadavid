@@ -70,3 +70,19 @@ descargar_anexo_geih <- function(publicacion, dir_salida = here::here("datos", "
                        ruta, mode = "wb", quiet = TRUE)
   invisible(ruta)
 }
+
+#' Descarga los polígonos municipales de Colombia de GADM 4.1
+#'
+#' Solo para el mapa de participación del informe. El pipeline usa la copia
+#' versionada datos/crudos/gadm41_COL_2.json.zip (descargada el 7 de diciembre
+#' de 2026); GADM no revisa la versión 4.1.
+#'
+#' @param dir_salida Carpeta donde se guarda el zip.
+#' @return Ruta del archivo escrito (invisible).
+descargar_municipios_gadm <- function(dir_salida = here::here("datos", "crudos")) {
+  dir.create(dir_salida, recursive = TRUE, showWarnings = FALSE)
+  ruta <- file.path(dir_salida, "gadm41_COL_2.json.zip")
+  utils::download.file("https://geodata.ucdavis.edu/gadm/gadm4.1/json/gadm41_COL_2.json.zip",
+                       ruta, mode = "wb", quiet = TRUE)
+  invisible(ruta)
+}

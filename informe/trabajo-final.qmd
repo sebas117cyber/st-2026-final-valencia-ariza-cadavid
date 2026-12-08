@@ -1,6 +1,6 @@
 ---
 title: "Pronóstico del hurto mensual de automóviles en Medellín para la tarifa del seguro de hurto"
-subtitle: "Trabajo final, hito H5: solución completa y validación. Series de tiempo univariadas (3009297), 2026-II. Prof. Juan Pablo Valencia Arango. Universidad Nacional de Colombia, sede Medellín"
+subtitle: "Trabajo final, hito H6: implementación. Series de tiempo univariadas (3009297), 2026-II. Prof. Juan Pablo Valencia Arango. Universidad Nacional de Colombia, sede Medellín"
 author:
   - Julián Esteban Ariza Caro
   - Andres Felipe Cadavid Sanguino
@@ -60,7 +60,7 @@ set.seed(20261118)
 options(OutDec = ",", knitr.kable.NA = "")
 
 for (f in c("02-limpieza.R", "03-modelos.R", "04-diagnostico.R", "05-referentes.R",
-           "06-validacion.R")) {
+           "06-validacion.R", "08-entrega.R")) {
   source(here::here("R", f), encoding = "UTF-8")
 }
 desempleo <- readr::read_csv(here::here("datos", "procesados", "desempleo_medellin_am.csv"),
@@ -81,13 +81,16 @@ mes_texto <- function(m) {
 
 ```
 
+
+
+
 # Planteamiento del problema y pregunta de investigación
 
 ## La serie
 
 La serie es el número mensual de hurtos de automóviles (artículo 239 del Código Penal, modalidad automotores) denunciados a la Policía Nacional en Medellín, según la fecha del hecho. Los registros provienen del SIEDCO de la DIJIN y se publican en datos abiertos [@policia2026]; la serie mensual se obtiene con código en R contando los registros de cada mes. El conjunto de Antioquia cubre de enero de 2010 a julio de 2026 y suma 28 403 hurtos de automóviles, cifra que coincide con el total del portal; 18 824 de ellos ocurrieron en Medellín.
 
-Entre 2011 y 2025, el Valle de Aburrá concentra el `r fmt(100 * sum(participacion$proporcion[participacion$valle_aburra]), 1)` % de los `r fmt(sum(participacion$hurtos))` hurtos de automóviles del departamento, y Medellín sola el `r fmt(100 * participacion$proporcion[1], 1)` % (@tbl-municipios). El municipio que sigue, `r participacion$municipio[2]`, no llega al `r ceiling(100 * participacion$proporcion[2])` %. Por esta razón se pronostica la serie de la ciudad.
+Entre 2011 y 2025, el Valle de Aburrá concentra el `r fmt(100 * sum(participacion$proporcion[participacion$valle_aburra]), 1)` % de los `r fmt(sum(participacion$hurtos))` hurtos de automóviles del departamento, y Medellín sola el `r fmt(100 * participacion$proporcion[1], 1)` % (@tbl-municipios). El municipio que sigue, `r participacion$municipio[2]`, no llega al `r ceiling(100 * participacion$proporcion[2])` %. La @fig-mapa muestra que los hurtos se concentran en el Valle de Aburrá y que fuera de él ningún municipio pasa del 2 %. Por esta razón se pronostica la serie de la ciudad.
 
 ```{r}
 #| label: tbl-municipios
@@ -99,84 +102,17 @@ participacion |>
                col.names = c("Municipio", "Hurtos", "Participación (%)", "Valle de Aburrá"))
 ```
 
-```{r}
-library(dplyr)
-library(sf)
-library(leaflet)
-library(geodata) 
-
-
-colombia_mun <- gadm(country = "COL", level = 2, path = tempdir()) %>% 
-  st_as_sf() %>% 
-  filter(NAME_1 == "Antioquia")
-
-
-limpiar_texto <- function(x) {
-  x %>% 
-    gsub("\\s*\\(CT\\)", "", .) %>% # Quita "(CT)"
-    iconv(from = "UTF-8", to = "ASCII//TRANSLIT") %>% 
-    tolower() %>% 
-    trimws()
-}
-
-datos_mapa <- participacion %>%
-  select(municipio, hurtos, proporcion) %>% # Excluimos valle_aburra
-  mutate(muni_join = limpiar_texto(municipio))
-
-colombia_mun <- colombia_mun %>%
-  mutate(muni_join = limpiar_texto(NAME_2))
-
-# 3. Unir el mapa con tus datos
-antioquia_datos <- colombia_mun %>%
-  left_join(datos_mapa, by = "muni_join")
-
-
-bins <- c(0, 0.005, 0.02, 0.10, 1)
-etiquetas <- c(
-  "Bajo (0% - 0.5%)", 
-  "Medio (0.5% - 2%)", 
-  "Alto (2% - 10%)", 
-  "Muy Alto (> 10%)"
-)
-
-paleta <- colorBin(
-  palette = "Reds", 
-  domain = antioquia_datos$proporcion,
-  bins = bins,
-  na.color = "#808080" 
-)
-
-
-leaflet(antioquia_datos) %>%
-
-  addProviderTiles(providers$CartoDB.Positron) %>% 
-  
-  addPolygons(
-    fillColor = ~paleta(proporcion),
-    weight = 1,
-    opacity = 1,
-    color = "#666666",       
-    fillOpacity = 0.75,
-    highlightOptions = highlightOptions(
-      weight = 2,
-      color = "#000000",
-      fillOpacity = 0.9,
-      bringToFront = TRUE
-    ),
-    label = ~paste0(
-      NAME_2, ": ", 
-      ifelse(is.na(proporcion), "Sin datos", paste0(round(proporcion * 100, 4), "% (", hurtos, " hurtos)"))
-    )
-  ) %>%
-  addLegend(
-    position = "bottomright",
-    pal = paleta,
-    values = ~proporcion,
-    title = "Proporción hurto de carros<br>Antioquia (2011 - 2026)",
-    labFormat = function(type, cuts, p) { return(etiquetas) },
-    na.label = "Sin datos registrados",
-    opacity = 0.8
-  )
+```{r fig-mapa, fig.cap = "Participación de cada municipio de Antioquia en los hurtos de automóviles denunciados en el departamento, de enero de 2011 a diciembre de 2025. En gris, los municipios sin hurtos registrados en el periodo."}
+mapa <- mapa_participacion(participacion) |>
+  mutate(rango = cut(proporcion, breaks = c(0, 0.005, 0.02, 0.10, 1),
+                     labels = c("Bajo (0 a 0,5 %)", "Medio (0,5 a 2 %)",
+                                "Alto (2 a 10 %)", "Muy alto (más de 10 %)")))
+ggplot(mapa) +
+  geom_sf(aes(fill = rango), colour = "grey40", linewidth = 0.2) +
+  scale_fill_brewer(palette = "Reds", na.value = "grey80", na.translate = TRUE,
+                    labels = function(x) ifelse(is.na(x), "Sin hurtos", x)) +
+  labs(fill = "Participación") +
+  theme_void()
 ```
 
 La muestra va de enero de 2011 a `r mes_texto(max(serie$mes))`, con $T = `r nrow(serie)`$ meses y `r fmt(sum(serie$hurtos))` hurtos. El año 2010 queda fuera porque parece incompleto (815 hurtos, frente a 2 001 en 2011), y los meses de 2026 porque la fuente aún consolida sus cifras; el informe está parametrizado por la fecha de corte para extender la muestra cuando se consoliden.
@@ -190,6 +126,7 @@ El usuario es el área actuarial de una aseguradora de automóviles, y su decisi
 La práctica actuarial documentada proyecta la frecuencia al periodo de vigencia ajustando una tendencia lineal o exponencial a la historia; en líneas de cola corta, como los daños a automóviles, se usan totales de doce meses móviles para suavizar la estacionalidad [@werner2016, cap. 6].
 
 El pronóstico se entrega al área actuarial como un factor de tendencia: el total de hurtos pronosticado para los doce meses siguientes dividido entre el total observado en los doce meses anteriores. Ese factor, con su intervalo, se aplica a la frecuencia de hurto de la propia cartera, que es el papel que hoy cumple la tendencia lineal. La serie abarca quince años y registra entre 70 y 100 hurtos al mes desde 2014, mientras que la experiencia de una sola aseguradora es una fracción de esos casos y la precisión de los pronósticos de delitos depende sobre todo del nivel de los conteos [@gorr2002].
+
 
 Si la respuesta es afirmativa, el área actuarial puede reemplazar el factor de tendencia lineal por el factor que se obtiene del SARIMA. Si es negativa, el área actuarial conserva la tendencia lineal o, si la validación muestra que el naive estacional o Holt–Winters la superan, adopta ese método más simple.
 
@@ -224,7 +161,7 @@ Determinar en qué medida un modelo SARIMA reduce el MASE del pronóstico del to
 La @tbl-notacion fija la notación del documento. Las definiciones y los resultados siguen el orden en que se aplican en la solución.
 
 | Símbolo | Significado | Símbolo | Significado |
-|------------------|------------------|------------------|------------------|
+|---|---|---|---|
 | $y_t$, $T$ | Hurtos de automóviles denunciados en Medellín en el mes $t$; meses de la muestra | $t_0$, $n_0$, $N$ | Origen; entrenamiento inicial ($96$); número de orígenes ($73$) |
 | $\lambda$, $w_t = g_\lambda(y_t)$ | Parámetro de Box y Cox; serie transformada | $h$ | Horizonte, de 1 a 12 meses |
 | $B$, $\nabla$, $\nabla_{12}$ | Rezago; diferencias regular y estacional | $\hat w_{t_0+h\mid t_0}$, $\psi_j$, $\sigma_h^2$ | Pronóstico de $w$; pesos MA; varianza del error a $h$ pasos |
@@ -240,7 +177,7 @@ La @tbl-notacion fija la notación del documento. Las definiciones y los resulta
 | $K$; $n_p$; $T^*$ | Parámetros ARMA; parámetros estimados; observaciones tras diferenciar | $DM$, $DM^*$ | Diebold y Mariano, y su corrección HLN |
 | $\hat\varepsilon_t$, $L$, $Q^*$; As, Cu, $JB$ | Residuos; rezago máximo y estadístico de Ljung y Box; asimetría, curtosis y Jarque y Bera | $\hat f_{t_0+h}$ | Diferencial ajustado de Clark y West |
 
-: Notación
+: Notación {#tbl-notacion tbl-colwidths="[16,34,16,34]"}
 
 ## Autocorrelación e identificación
 
@@ -248,7 +185,7 @@ Un proceso $\{Y_t\}$ es débilmente estacionario si $E(Y_t) = \mu$ y $\gamma(k) 
 
 ## Transformación de Box y Cox
 
-Para estabilizar la varianza se usa $w_t = g_\lambda(y_t) = \log y_t$ si $\lambda = 0$ y $(y_t^\lambda - 1)/\lambda$ en otro caso [@box1964; @fpp3, sec. 3.1]. El parámetro se elige con el método de @guerrero1993, que busca que la desviación estándar dividida por la media elevada a $1-\lambda$ sea lo más constante posible entre subseries anuales. Se estima solo con el entrenamiento, se reestima en cada origen y se aplica también a Holt y Winters.
+Para estabilizar la varianza se usa $w_t = g_\lambda(y_t) = \log y_t$ si $\lambda = 0$ y $(y_t^\lambda - 1)/\lambda$ en otro caso [@box1964; @fpp3, sec. 3.1]. El método de @guerrero1993, que busca que la desviación estándar dividida por la media elevada a $1-\lambda$ sea lo más constante posible entre subseries anuales, da un candidato. Como las verosimilitudes de modelos sobre distintas $w_t$ no son comparables, cada candidato se lleva a la escala original sumando el logaritmo del jacobiano de la transformación, $\ell_y = \ell_w + (\lambda - 1)\sum_t \log y_t$ [@box1964], y se elige el $\lambda$ cuyo modelo, seleccionado con la regla de la sección de estimación, tiene la mayor $\ell_y$. La decisión se toma una sola vez, con el entrenamiento inicial; el $\lambda$ elegido queda fijo en todos los orígenes de la validación y se aplica también a Holt y Winters.
 
 ## Orden de integración
 
@@ -330,7 +267,7 @@ con pronóstico $\ell_{t_0} + h\, b_{t_0} + s_{t_0+h-12}$ y parámetros estimado
 
 ## Evaluación fuera de muestra
 
-En cada origen $t_0 = n_0, \ldots, n_0 + N - 1$, cada método se estima con $y_1, \ldots, y_{t_0}$ y pronostica $h = 1, \ldots, 12$; $\lambda$ y los escaladores se calculan dentro de cada entrenamiento [@fpp3, sec. 5.10]. Los dos MASE son [@hyndman2006; @fpp3, sec. 5.8]
+En cada origen $t_0 = n_0, \ldots, n_0 + N - 1$, cada método se estima con $y_1, \ldots, y_{t_0}$ y pronostica $h = 1, \ldots, 12$; los escaladores se calculan dentro de cada entrenamiento y $\lambda$ es el elegido con el entrenamiento inicial [@fpp3, sec. 5.10]. Los dos MASE son [@hyndman2006; @fpp3, sec. 5.8]
 
 $$
 \begin{aligned}
@@ -395,7 +332,8 @@ La literatura revisada establece que, a un mes, los métodos con modelo superan 
 | @rodriguez2018 (arbitrada, institucional) | Colombia, registros SIEDCO y SPOA y denuncia virtual | Comparación de registros con fuentes alternativas | No reporta | No reporta | La integración de 2017 aumentó las cifras registradas sin que necesariamente aumentara el delito |
 | @personeria2015 (informe institucional) | Medellín, hurto de automotores y políticas de seguridad, 2011--2015 | Análisis descriptivo de políticas y cifras | No reporta | No reporta | Relaciona la disminución de los hurtos de automotores con el aumento del pie de fuerza, los cuadrantes y la renovación de la infraestructura |
 
-: Comparación de las fuentes revisadas: datos, método, horizonte, métrica y resultado
+: Comparación de las fuentes revisadas: datos, método, horizonte, métrica y resultado {#tbl-literatura tbl-colwidths="[13,19,19,13,12,24]"}
+
 
 # Solución del problema
 
@@ -437,7 +375,7 @@ fs <- fuerza_estacional(entrenamiento, log(hurtos))
 autoplot(stl_entrenamiento) + labs(x = "Mes") + theme_minimal()
 ```
 
-La descomposición STL de la @fig-stl atribuye casi toda la variación a la tendencia. El componente estacional es pequeño: la fuerza estacional es $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, lejos del umbral de 0,64. La @tbl-indices traduce el componente estacional a índices multiplicativos: van de`r fmt(min(indices$indice), 2)` en el mes más bajo a `r fmt(max(indices$indice), 2)`en el más alto, es decir, de`r fmt(100 \* (1 - min(indices$indice)))` % menos a `r fmt(100 * (max(indices$indice) - 1))\` % más hurtos que un mes típico, y no forman un patrón regular a lo largo del año. El resto concentra los atípicos de 2012.
+La descomposición STL de la @fig-stl atribuye casi toda la variación a la tendencia. El componente estacional es pequeño: la fuerza estacional es $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, lejos del umbral de 0,64. La @tbl-indices traduce el componente estacional a índices multiplicativos: van de `r fmt(min(indices$indice), 2)` en el mes más bajo a `r fmt(max(indices$indice), 2)` en el más alto, es decir, de `r fmt(100 * (1 - min(indices$indice)))` % menos a `r fmt(100 * (max(indices$indice) - 1))` % más hurtos que un mes típico, y no forman un patrón regular a lo largo del año. El resto concentra los atípicos de 2012.
 
 ```{r}
 #| label: tbl-indices
@@ -470,18 +408,26 @@ tibble::tribble(
 
 ```{r lambda}
 lambda_guerrero <- entrenamiento |> features(hurtos, guerrero) |> pull(lambda_guerrero)
-tabla_lambda <- comparar_lambda(entrenamiento_int, lambdas = c(lambda_guerrero, 0, 0.5, 1),
-                                orden = c(0, 1, 1, 0, 0, 1), regresores = reg_ao)
+# Cada lambda candidato elige su propio modelo con la regla de selección, y los
+# pares se comparan por la log-verosimilitud en la escala original
+lambdas <- c(lambda_guerrero, 0, 0.5, 1)
+rejillas_lambda <- purrr::map(lambdas, \(l) rejilla_sarima(entrenamiento_int, regresores = reg_ao,
+                                                          d = 1, D = 0, lambda = l) |> elegir_sarima())
+tabla_lambda <- purrr::map2_dfr(lambdas, rejillas_lambda, function(l, r) {
+  e <- filter(r, elegido)
+  comparar_lambda(entrenamiento_int, l, c(e$p, 1, e$q, e$P, 0, e$Q), reg_ao) |>
+    mutate(modelo = sprintf("(%d,1,%d)(%d,0,%d)", e$p, e$q, e$P, e$Q), .after = lambda)
+})
 ```
 
-El método de Guerrero, aplicado al entrenamiento, sugiere $\lambda = `r fmt(lambda_guerrero, 2)`$, un valor muy negativo que responde sobre todo a la caída de nivel de 2011–2014. Para decidir con un criterio que no dependa de esa caída, se comparó la log-verosimilitud en la escala original del modelo finalmente elegido para cuatro valores de $\lambda$ (@tbl-lambda). El logaritmo ($\lambda = 0$) tiene la mayor verosimilitud, `r fmt(tabla_lambda$loglik_original[2] - tabla_lambda$loglik_original[1], 1)` unidades por encima del valor de Guerrero, y además permite leer los efectos como cambios porcentuales. Se trabajó con $w_t = \log y_t$.
+El método de Guerrero, aplicado al entrenamiento, sugiere $\lambda = `r fmt(lambda_guerrero, 2)`$, un valor muy negativo que responde sobre todo a la caída de nivel de 2011–2014. Para decidir con un criterio que no dependa de esa caída, se compararon cuatro valores de $\lambda$ por la log-verosimilitud en la escala original. Como el modelo elegido depende de la transformación, la comparación no se hizo con un modelo fijo: para cada $\lambda$ se estimó la rejilla completa de la sección siguiente y se aplicó la misma regla de selección (@tbl-lambda). La selección sí cambia con $\lambda$: con el valor de Guerrero la regla elige el SARIMA`r tabla_lambda$modelo[1]`$_{12}$ y sin transformar el SARIMA`r tabla_lambda$modelo[4]`$_{12}$. Aun así, el logaritmo con su modelo tiene la mayor verosimilitud, `r fmt(tabla_lambda$loglik_original[2] - max(tabla_lambda$loglik_original[-2]), 1)` unidades por encima del segundo, y además permite leer los efectos como cambios porcentuales. Se trabajó con $w_t = \log y_t$; como $\lambda$ y el modelo se eligieron juntos, la decisión no depende del orden en que se tomaron.
 
 ```{r}
 #| label: tbl-lambda
-#| tbl-cap: 'Log-verosimilitud del SARIMA(0,1,1)(0,0,1)12 con atípicos según $\lambda$, en el entrenamiento'
+#| tbl-cap: 'SARIMA elegido por la regla de selección para cada $\lambda$, con los tres atípicos, y su log-verosimilitud en el entrenamiento. La de $y$ es la que se compara entre transformaciones.'
 tabla_lambda |>
-  mutate(lambda = c("Guerrero", "0 (logaritmo)", "0,5", "1 (sin transformar)")) |>
-  knitr::kable(digits = 1, col.names = c("$\\lambda$", "Log-verosimilitud de w", "Log-verosimilitud de y"))
+  mutate(lambda = c(paste0("Guerrero (", fmt(lambda_guerrero, 2), ")"), "0 (logaritmo)", "0,5", "1 (sin transformar)")) |>
+  knitr::kable(digits = 1, col.names = c("$\\lambda$", "SARIMA elegido", "Log-verosimilitud de w", "Log-verosimilitud de y"))
 ```
 
 ```{r raiz-unitaria}
@@ -502,6 +448,19 @@ mes_quiebre <- mes_texto(entrenamiento$mes[za$quiebre])
 # Sensibilidad de Zivot-Andrews al número de rezagos, que ur.za() no elige
 za_rezagos <- purrr::map_dfr(0:6, \(l) prueba_zivot_andrews(log_entrenamiento, rezagos = l))
 quiebres_za <- unique(entrenamiento$mes[za_rezagos$quiebre])
+# Alternativa d = 0: media, los tres atípicos y un cambio de nivel en el quiebre
+# de Zivot-Andrews, con la misma rejilla y regla de selección que el modelo con d = 1
+mes_ls_za <- format(as.Date(entrenamiento$mes[za$quiebre]), "%Y-%m")
+reg_d0 <- c(reg_ao, paste0("ls_", gsub("-", "", mes_ls_za)))
+entrenamiento_d0 <- agregar_intervenciones(entrenamiento, ao = meses_ao, ls = mes_ls_za)
+rejilla_d0 <- rejilla_sarima(entrenamiento_d0, regresores = reg_d0, d = 0, D = 0,
+                             constante = TRUE) |> elegir_sarima()
+elegido_d0 <- filter(rejilla_d0, elegido)
+# La validación (R/07-correr-validacion.R) usa estos órdenes y este quiebre
+stopifnot(mes_ls_za == "2017-04",
+          identical(c(elegido_d0$p, elegido_d0$q, elegido_d0$P, elegido_d0$Q), c(1L, 2L, 0L, 1L)))
+coef_d0 <- tidy(ajustar_sarima(entrenamiento_d0, c(elegido_d0$p, 0, elegido_d0$q, elegido_d0$P, 0,
+                                                   elegido_d0$Q), reg_d0, constante = TRUE))
 tabla_raiz <- bind_rows(
   pruebas_raiz_unitaria(log_entrenamiento) |> mutate(serie = "log y", .before = 1),
   raiz_corregida |> mutate(serie = "log y corregido por atípicos", .before = 1),
@@ -511,9 +470,9 @@ tabla_raiz <- bind_rows(
 )
 ```
 
-Antes de las pruebas formales, la ACF de $\log y_t$ en el entrenamiento decae lentamente: $r_1 = `r fmt(acf_log$acf\[1\], 2)`$ y las autocorrelaciones siguen fuera de las bandas de $\pm 1{,}96/\sqrt{T}$ hasta el rezago`r ultimo_fuera`, sin picos en los rezagos 12 y 24 ($r_{12} =`r fmt(acf_log$acf[12], 2)`$, $r_{24} = `r fmt(acf_log$acf\[24\], 2)\`\$). Ese es el patrón de una serie no estacionaria en media y sin estacionalidad marcada.
+Antes de las pruebas formales, la ACF de $\log y_t$ en el entrenamiento decae lentamente: $r_1 = `r fmt(acf_log$acf[1], 2)`$ y las autocorrelaciones siguen fuera de las bandas de $\pm 1{,}96/\sqrt{T}$ hasta el rezago `r ultimo_fuera`, sin picos en los rezagos 12 y 24 ($r_{12} = `r fmt(acf_log$acf[12], 2)`$, $r_{24} = `r fmt(acf_log$acf[24], 2)`$). Ese es el patrón de una serie no estacionaria en media y sin estacionalidad marcada.
 
-La @tbl-raiz reúne las pruebas de raíz unitaria. En el nivel del logaritmo, ADF no rechaza la raíz unitaria ($t_{\text{ADF}} = `r fmt(tabla_raiz$estadistico\[1\], 2)`$, frente a un valor crítico de $-2{,}89$) y KPSS rechaza la estacionariedad, pero PP sí rechaza la raíz unitaria. Como los cambios de nivel y los atípicos no modelados distorsionan estas pruebas [@perron1989], se repitieron sobre el logaritmo corregido por los tres atípicos de 2012, con sus efectos estimados en la iteración 3 de la @tbl-iteraciones. En esa serie las tres pruebas coinciden: ADF ($t_{\text{ADF}} =`r fmt(raiz_corregida$estadistico[1], 2)`$) y PP `r ifelse(raiz_corregida$rechaza_h0[2], 'rechazan', 'no rechazan')` la raíz unitaria y KPSS `r ifelse(raiz_corregida$rechaza_h0[3], 'rechaza', 'no rechaza')` la estacionariedad, de modo que el rechazo de PP en la serie original se debía a los atípicos. La prueba de @zivot1992, que admite un cambio de nivel en una fecha que ella misma estima, `r ifelse(za$rechaza_h0, "rechaza", "no rechaza")` la raíz unitaria con `r za$rezagos` rezagos, los mismos que elige el ADF ($`r fmt(za$estadistico, 3)`$, frente a un valor crítico de $`r fmt(za$valor_critico, 2)`$; quiebre estimado en `r mes_quiebre`). El resultado depende de los rezagos: con entre 0 y 6 rechaza en `r sum(za_rezagos$rechaza_h0)` de 7 casos, `r ifelse(length(quiebres_za) == 1, paste("y el quiebre siempre cae en", mes_quiebre), "y la fecha del quiebre cambia")`. Así, la prueba no descarta que la persistencia del nivel se deba a un cambio de nivel alrededor de la integración de registros de 2017 [@rodriguez2018], aunque el cambio de nivel en enero de 2017 no mejoró el AICc (@tbl-iteraciones). En la primera diferencia las tres pruebas indican estacionariedad. Se tomó $d = 1$. Para la parte estacional, la prueba OCSB `r ifelse(ocsb$rechaza_h0, 'rechaza', 'no rechaza')` la raíz unitaria estacional ($`r fmt(ocsb$estadistico, 2)`$, frente a un valor crítico de $`r fmt(ocsb$valor_critico, 2)`$), y la fuerza estacional, $\text{FE} = `r fmt(fs$fuerza_estacional, 2)\`$, queda lejos del umbral de 0,64; las dos coinciden en no tomar diferencia estacional ($D = 0\$).
+La @tbl-raiz reúne las pruebas de raíz unitaria. En el nivel del logaritmo, ADF no rechaza la raíz unitaria ($t_{\text{ADF}} = `r fmt(tabla_raiz$estadistico[1], 2)`$, frente a un valor crítico de $-2{,}89$) y KPSS rechaza la estacionariedad, pero PP sí rechaza la raíz unitaria. Como los cambios de nivel y los atípicos no modelados distorsionan estas pruebas [@perron1989], se repitieron sobre el logaritmo corregido por los tres atípicos de 2012, con sus efectos estimados en la iteración 3 de la @tbl-iteraciones. En esa serie las tres pruebas coinciden: ADF ($t_{\text{ADF}} = `r fmt(raiz_corregida$estadistico[1], 2)`$) y PP `r ifelse(raiz_corregida$rechaza_h0[2], 'rechazan', 'no rechazan')` la raíz unitaria y KPSS `r ifelse(raiz_corregida$rechaza_h0[3], 'rechaza', 'no rechaza')` la estacionariedad, de modo que el rechazo de PP en la serie original se debía a los atípicos. La prueba de @zivot1992, que admite un cambio de nivel en una fecha que ella misma estima, `r ifelse(za$rechaza_h0, "rechaza", "no rechaza")` la raíz unitaria con `r za$rezagos` rezagos, los mismos que elige el ADF ($`r fmt(za$estadistico, 3)`$, frente a un valor crítico de $`r fmt(za$valor_critico, 2)`$; quiebre estimado en `r mes_quiebre`). El resultado depende de los rezagos: con entre 0 y 6 rechaza en `r sum(za_rezagos$rechaza_h0)` de 7 casos, `r ifelse(length(quiebres_za) == 1, paste("y el quiebre siempre cae en", mes_quiebre), "y la fecha del quiebre cambia")`. Así, la prueba no descarta que la persistencia del nivel se deba a un cambio de nivel alrededor de la integración de registros de 2017 [@rodriguez2018], aunque el cambio de nivel en enero de 2017 no mejoró el AICc (@tbl-iteraciones). Para ver qué implica la alternativa, se aplicaron la rejilla y la regla de selección de la sección siguiente con $d = 0$, una media, los tres atípicos y un cambio de nivel en `r mes_quiebre`. La regla elige el SARIMA(`r elegido_d0$p`,0,`r elegido_d0$q`)(`r elegido_d0$P`,0,`r elegido_d0$Q`)$_{12}$, con $\hat\phi_1 = `r fmt(coef_d0$estimate[coef_d0$term == "ar1"], 3)`$, casi en la frontera de la estacionariedad, y un cambio de nivel que no es significativo ($t = `r fmt(coef_d0$statistic[startsWith(coef_d0$term, "ls_")], 2)`$): el modelo estacionario reproduce casi una raíz unitaria en lugar de explicar la persistencia con el quiebre. Esa alternativa se lleva a la validación como sensibilidad. En la primera diferencia las tres pruebas indican estacionariedad. Se tomó $d = 1$. Para la parte estacional, la prueba OCSB `r ifelse(ocsb$rechaza_h0, 'rechaza', 'no rechaza')` la raíz unitaria estacional ($`r fmt(ocsb$estadistico, 2)`$, frente a un valor crítico de $`r fmt(ocsb$valor_critico, 2)`$), y la fuerza estacional, $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, queda lejos del umbral de 0,64; las dos coinciden en no tomar diferencia estacional ($D = 0$).
 
 ```{r}
 #| label: tbl-raiz
@@ -537,7 +496,7 @@ entrenamiento |>
 acf_dlog <- entrenamiento |> mutate(dlog = difference(log(hurtos))) |> ACF(dlog, lag_max = 24)
 ```
 
-En la @fig-acf, la ACF de $\nabla \log y_t$ tiene un único valor claramente fuera de las bandas, $r_1 = `r fmt(acf_dlog$acf\[1\], 2)`$, mientras que la PACF decae en los primeros rezagos. Ese patrón identifica una componente MA(1) regular. En los rezagos 12 y 24 las autocorrelaciones son pequeñas ($r_{12} =`r fmt(acf_dlog$acf[12], 2)`$, $r_{24} = `r fmt(acf_dlog$acf\[24\], 2)\`\$), de modo que la parte estacional, si existe, es débil; se dejó que la rejilla decidiera entre $P, Q \in \{0, 1\}$.
+En la @fig-acf, la ACF de $\nabla \log y_t$ tiene un único valor claramente fuera de las bandas, $r_1 = `r fmt(acf_dlog$acf[1], 2)`$, mientras que la PACF decae en los primeros rezagos. Ese patrón identifica una componente MA(1) regular. En los rezagos 12 y 24 las autocorrelaciones son pequeñas ($r_{12} = `r fmt(acf_dlog$acf[12], 2)`$, $r_{24} = `r fmt(acf_dlog$acf[24], 2)`$), de modo que la parte estacional, si existe, es débil; se dejó que la rejilla decidiera entre $P, Q \in \{0, 1\}$.
 
 ```{r iteraciones}
 especificaciones <- list(
@@ -570,7 +529,7 @@ elegido <- filter(rejilla, elegido)
 orden_elegido <- c(elegido$p, 1, elegido$q, elegido$P, 0, elegido$Q)
 ```
 
-Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, la rejilla, las cuatro transformaciones y la versión con deriva, se exploraron `r 5 + nrow(rejilla) + nrow(tabla_lambda) + 1` especificaciones.
+Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, las rejillas con los cuatro valores de $\lambda$ (la del logaritmo es la de la @tbl-rejilla) la versión con deriva y la rejilla con $d = 0$, se exploraron `r 5 + sum(purrr::map_int(rejillas_lambda, nrow)) + 1 + nrow(rejilla_d0)` especificaciones.
 
 ```{r}
 #| label: tbl-rejilla
@@ -632,7 +591,7 @@ ggplot(tibble(z = residuos / sd(residuos)), aes(sample = z)) +
   theme_minimal()
 ```
 
-El diagnóstico no encuentra problemas (@fig-residuos, @fig-qq y @tbl-diagnostico). Ljung y Box no rechaza la ausencia de autocorrelación hasta el rezago 24 con $24 - K = `r 24 - elegido$K`$ grados de libertad (valor p de`r fmt(tabla_diagnostico$valor_p[1], 2)`), McLeod y Li no detecta heterocedasticidad condicional (`r fmt(tabla_diagnostico$valor_p\[2\], 2)`), y ni Shapiro y Wilk ni Jarque y Bera rechazan la normalidad (`r fmt(tabla_diagnostico$valor_p[3], 2)` y `r fmt(tabla_diagnostico$valor_p\[4\], 2)\`). No quedan residuos con valor absoluto mayor que 3. En la @fig-qq los residuos estandarizados siguen la recta de la normal en el centro de la distribución; en los extremos quedan algo más cerca de cero que la recta, es decir, con colas un poco más livianas que las de la normal, una desviación leve y coherente con que ninguna de las dos pruebas rechace. Los supuestos de los intervalos gaussianos se sostienen en el entrenamiento; la validación comparará su cobertura con la de los intervalos por bootstrap.
+El diagnóstico no encuentra problemas (@fig-residuos, @fig-qq y @tbl-diagnostico). Ljung y Box no rechaza la ausencia de autocorrelación hasta el rezago 24 con $24 - K = `r 24 - elegido$K`$ grados de libertad (valor p de `r fmt(tabla_diagnostico$valor_p[1], 2)`), McLeod y Li no detecta heterocedasticidad condicional (`r fmt(tabla_diagnostico$valor_p[2], 2)`), y ni Shapiro y Wilk ni Jarque y Bera rechazan la normalidad (`r fmt(tabla_diagnostico$valor_p[3], 2)` y `r fmt(tabla_diagnostico$valor_p[4], 2)`). No quedan residuos con valor absoluto mayor que 3. En la @fig-qq los residuos estandarizados siguen la recta de la normal en el centro de la distribución; en los extremos quedan algo más cerca de cero que la recta, es decir, con colas un poco más livianas que las de la normal, una desviación leve y coherente con que ninguna de las dos pruebas rechace. Los supuestos de los intervalos gaussianos se sostienen en el entrenamiento; la validación comparará su cobertura con la de los intervalos por bootstrap.
 
 ```{r}
 #| label: tbl-diagnostico
@@ -686,15 +645,22 @@ ef <- setNames(error_factor$mae_F, error_factor$metodo)
 # Sensibilidad: sin los orígenes cuyo horizonte toca 2020, y ventana fija de 96 meses
 v_sin2020 <- excluir_origenes(v_crec, 2020)
 v_fija <- validacion$fija
+# Sensibilidad al orden de integración: el SARIMA con d = 0 y cambio de nivel en
+# 2017 (R/07-correr-validacion.R) en los mismos orígenes, con los mismos referentes
+d0 <- readRDS(here::here("datos", "procesados", "sensibilidad_d0.rds"))
+v_d0 <- list(horizontes = bind_rows(v_crec$horizontes, d0$horizontes),
+             totales = bind_rows(v_crec$totales, d0$totales), ventana = "creciente")
 sensibilidad <- list(`Creciente, 73 orígenes` = v_crec,
                      `Creciente, sin 2020` = v_sin2020,
                      `Fija de 96 meses, 73 orígenes` = v_fija,
-                     `Fija de 96 meses, sin 2020` = excluir_origenes(v_fija, 2020))
+                     `Fija de 96 meses, sin 2020` = excluir_origenes(v_fija, 2020),
+                     `Creciente, d = 0 con cambio de nivel en 2017` = v_d0)
 tabla_sens <- purrr::imap_dfr(sensibilidad, function(v, nombre) {
-  cr <- criterio_respuesta(v, "sarima", refs, referentes_dm = "tendencia_lineal")
+  modelo <- if (grepl("d = 0", nombre)) "sarima_d0" else "sarima"
+  cr <- criterio_respuesta(v, modelo, refs, referentes_dm = "tendencia_lineal")
   mt <- resumen_validacion(v)$total
   tibble(Diseño = nombre, N = mt$N[1],
-         SARIMA = mt$mase_total[mt$metodo == "sarima"],
+         SARIMA = mt$mase_total[mt$metodo == modelo],
          `Holt–Winters` = mt$mase_total[mt$metodo == "holt_winters"],
          `Naive estacional` = mt$mase_total[mt$metodo == "naive_estacional"],
          `Tendencia lineal` = mt$mase_total[mt$metodo == "tendencia_lineal"],
@@ -702,6 +668,7 @@ tabla_sens <- purrr::imap_dfr(sensibilidad, function(v, nombre) {
          Respuesta = ifelse(cr$respuesta, "Sí", "No"))
 })
 sin2020 <- tabla_sens[2, ]
+dm_d0 <- dm_total(v_d0, "sarima", "sarima_d0")
 cr_sin2020 <- criterio_respuesta(v_sin2020, "sarima", refs, referentes_dm = "tendencia_lineal")
 # Potencia: diferencia de MASE_S que DM detectaría con probabilidad 0,8 al 5 %
 dif_detectable <- function(fila) (qt(0.95, fila$N - 1) + qt(0.80, fila$N - 1)) * fila$ee /
@@ -739,9 +706,11 @@ mase_total |>
 
 La diferencia entre el SARIMA y el naive estacional se concentra en 2020. Los orígenes de abril a agosto de 2020 incluyen en el entrenamiento la caída de abril, y el SARIMA, que actualiza el nivel con el MA(1), pronosticó totales entre 615 y 840 hurtos cuando se observaron más de 900. El naive estacional, en cambio, repite el total de los doce meses anteriores, en el que la caída de abril pesa un mes de doce. Al excluir los `r 73 - sin2020$N` orígenes cuyo horizonte toca 2020, el orden se invierte: el SARIMA tiene el menor MASE del total (`r fmt(sin2020$SARIMA, 3)`, frente a `r fmt(sin2020$"Naive estacional", 3)` del naive estacional) y la respuesta sería `r ifelse(cr_sin2020$respuesta, "afirmativa", "negativa")` (@tbl-sensibilidad). Con la ventana fija de 96 meses los resultados casi no cambian: el MASE del total del SARIMA es `r fmt(tabla_sens$SARIMA[3], 3)` y el del naive estacional `r fmt(tabla_sens$"Naive estacional"[3], 3)`. Esa sensibilidad a 2020 no cambia la respuesta, que se fijó sobre los 73 orígenes, pero sí indica que la ventaja del naive depende de un solo episodio. En 2024 ocurre lo contrario: el total cayó de unos 1 100 a unos 950 hurtos y los dos métodos sobrestimaron, el SARIMA algo más.
 
+La última fila de la @tbl-sensibilidad cambia el orden de integración. Con $d = 0$, una media y el cambio de nivel de 2017 que sugiere Zivot y Andrews, el MASE del total es `r fmt(tabla_sens$SARIMA[5], 3)`, frente a `r fmt(tabla_sens$SARIMA[1], 3)` del SARIMA con $d = 1$; la diferencia no es significativa (valor p de `r fmt(dm_d0$valor_p, 2)` para $H_1$: el SARIMA con $d = 1$ es más preciso), y la respuesta `r ifelse(tabla_sens$Respuesta[5] == "Sí", "sería afirmativa", "sigue siendo negativa")`. La elección de $d$ no cambia la conclusión.
+
 ```{r}
 #| label: tbl-sensibilidad
-#| tbl-cap: "Sensibilidad del MASE del total y de la respuesta a la ventana de estimación y a los orígenes cuyo horizonte incluye 2020. El valor p es el de Diebold y Mariano del SARIMA frente a la tendencia lineal."
+#| tbl-cap: "Sensibilidad del MASE del total y de la respuesta a la ventana de estimación, a los orígenes cuyo horizonte incluye 2020 y al orden de integración. En la última fila, la columna SARIMA es el modelo con d = 0. El valor p es el de Diebold y Mariano del SARIMA frente a la tendencia lineal."
 knitr::kable(tabla_sens, digits = 3)
 ```
 
@@ -794,60 +763,100 @@ cobert |>
 
 ## Pronóstico con la fecha de corte
 
-Aunque la respuesta es negativa, el SARIMA tiene el menor error mes a mes y se reporta su pronóstico, que es el que entrega la aplicación del objetivo 5; el factor de tendencia del naive estacional es 1 por construcción.
+La validación no respalda reemplazar el naive estacional por el SARIMA en el total de doce meses, así que el producto los entrega con papeles distintos. El naive estacional es la recomendación para el factor de tendencia, que vale 1 por construcción, y el SARIMA es el complemento mes a mes, donde sí tuvo el menor error. Esta sección y la aplicación del objetivo 5 usan la misma función, `pronostico_entrega()` de `R/08-entrega.R`.
 
 ```{r pronostico}
-corte <- yearmonth(params$fecha_corte)
-datos_corte <- agregar_intervenciones(serie, ao = meses_ao)
-ajuste_corte <- ajustar_sarima(datos_corte, orden_elegido, reg_ao)
-futuro <- new_data(serie, n = params$horizonte) |> agregar_intervenciones(ao = meses_ao)
-y_hat_corte <- forecast(ajuste_corte, new_data = futuro)$.mean
+# pronostico_entrega() fija la especificación elegida en el entrenamiento
+stopifnot(identical(orden_elegido, c(0, 1, 1, 0, 0, 1)))
 set.seed(20261203)
-intervalos_corte <- intervalos_simulados(ajuste_corte, futuro, R = 5000)
-M_corte <- sum(tail(serie$hurtos, 12))
-S_corte <- sum(y_hat_corte)
-iv_total <- filter(intervalos_corte, objetivo == "total", tipo == tipo_intervalo)
-coef_corte <- tidy(ajuste_corte)
+entrega <- pronostico_entrega(serie, params$fecha_corte, params$horizonte, tipo = tipo_intervalo)
+corte <- entrega$corte
+M_corte <- entrega$M
+tot_naive <- filter(entrega$totales, metodo == "naive_estacional")
+tot_sar <- filter(entrega$totales, metodo == "sarima")
+coef_corte <- entrega$coeficientes
+contiene_1 <- tot_sar$factor_inf_95 <= 1 & 1 <= tot_sar$factor_sup_95
 ```
 
-Con los datos hasta `r mes_texto(corte)` se reestimó el SARIMA(0,1,1)(0,0,1)~12~ con los tres atípicos de 2012, sin cambiar su especificación ($\hat\theta_1 = `r fmt(coef_corte$estimate\[1\], 3)`$, $\hat\Theta_1 =`r fmt(coef_corte$estimate[2], 3)`$). Para los doce meses siguientes pronostica `r fmt(S_corte)` hurtos, frente a `r fmt(M_corte)` en los doce meses anteriores: el factor de tendencia es $\hat F = `r fmt(S_corte / M_corte, 3)`$, con intervalo al 95 % de `r fmt(iv_total$inf[iv_total$nivel == 95] / M_corte, 2)` a `r fmt(iv_total$sup[iv_total$nivel == 95] / M_corte, 2)` (@tbl-pronostico y @fig-pronostico). Los intervalos son `r ifelse(tipo_intervalo == "gaussiano", "gaussianos", "por bootstrap")`, de `r fmt(5000)` trayectorias simuladas, porque fueron los de mejor cobertura en la validación; no incluyen la incertidumbre de los parámetros.
+Con los datos hasta `r mes_texto(corte)`, en los doce meses anteriores hubo `r fmt(M_corte)` hurtos. **Recomendación:** el naive estacional pronostica el mismo total para los doce meses siguientes, es decir, un factor de tendencia de 1, con intervalo al 95 % de `r fmt(tot_naive$inf_95)` a `r fmt(tot_naive$sup_95)` hurtos (un factor de `r fmt(tot_naive$factor_inf_95, 2)` a `r fmt(tot_naive$factor_sup_95, 2)`). **Complemento:** el SARIMA(0,1,1)(0,0,1)~12~ con los tres atípicos de 2012, reestimado sin cambiar su especificación ($\hat\theta_1 = `r fmt(coef_corte$estimate[1], 3)`$, $\hat\Theta_1 = `r fmt(coef_corte$estimate[2], 3)`$), pronostica `r fmt(tot_sar$total)` hurtos, un factor de $\hat F = `r fmt(tot_sar$factor, 3)`$ con intervalo al 95 % de `r fmt(tot_sar$factor_inf_95, 2)` a `r fmt(tot_sar$factor_sup_95, 2)` (@tbl-pronostico y @fig-pronostico). `r if (contiene_1) "Ese intervalo contiene el 1: el pronóstico del SARIMA no distingue el próximo año del anterior, que es justamente lo que supone el naive estacional. Su factor, por tanto, no justifica apartarse de 1, y lo que aporta es el perfil mensual, que sirve para el seguimiento de la siniestralidad durante la vigencia." else "Ese intervalo no contiene el 1, de modo que el SARIMA anticipa un cambio frente al año anterior; aun así, en la validación no fue más preciso que el naive estacional en el total, y su factor se reporta como señal de alerta, no como reemplazo del factor recomendado."` Los intervalos son `r ifelse(tipo_intervalo == "gaussiano", "gaussianos", "por bootstrap")`, de `r fmt(5000)` trayectorias simuladas, porque fueron los de mejor cobertura del SARIMA en la validación; no incluyen la incertidumbre de los parámetros.
 
 ```{r}
 #| label: tbl-pronostico
-#| tbl-cap: "Pronóstico del SARIMA elegido para los doce meses siguientes a la fecha de corte, con intervalos al 80 y 95 %"
-iv_mes <- intervalos_corte |>
-  filter(tipo == tipo_intervalo) |>
-  mutate(h = ifelse(objetivo == "total", 13L, h)) |>
-  pivot_wider(id_cols = h, names_from = nivel, values_from = c(inf, sup))
-tibble(h = 1:13,
-       Periodo = c(format(futuro$mes), "Total de 12 meses"),
-       Pronóstico = c(y_hat_corte, S_corte)) |>
-  left_join(iv_mes, by = "h") |>
-  bind_rows(tibble(h = 14, Periodo = "Factor de tendencia", Pronóstico = S_corte / M_corte,
-                   inf_80 = iv_total$inf[iv_total$nivel == 80] / M_corte,
-                   sup_80 = iv_total$sup[iv_total$nivel == 80] / M_corte,
-                   inf_95 = iv_total$inf[iv_total$nivel == 95] / M_corte,
-                   sup_95 = iv_total$sup[iv_total$nivel == 95] / M_corte)) |>
-  mutate(across(c(Pronóstico, inf_80, sup_80, inf_95, sup_95),
-                ~ ifelse(h == 14, fmt(.x, 3), fmt(.x, 0)))) |>
+#| tbl-cap: "Pronóstico mensual del SARIMA elegido después de la fecha de corte, y total y factor de tendencia de los doce meses siguientes con el naive estacional (recomendado) y con el SARIMA, con intervalos al 80 y 95 %"
+filas_total <- entrega$totales |>
+  mutate(Periodo = ifelse(metodo == "naive_estacional", "Total de 12 meses, naive estacional (recomendado)",
+                          "Total de 12 meses, SARIMA")) |>
+  select(Periodo, Pronóstico = total, inf_80, sup_80, inf_95, sup_95)
+filas_factor <- entrega$totales |>
+  mutate(Periodo = ifelse(metodo == "naive_estacional", "Factor de tendencia, naive estacional (recomendado)",
+                          "Factor de tendencia, SARIMA")) |>
+  select(Periodo, Pronóstico = factor, inf_80 = factor_inf_80, sup_80 = factor_sup_80,
+         inf_95 = factor_inf_95, sup_95 = factor_sup_95)
+entrega$mensual |>
+  transmute(Periodo = mes_texto(mes), Pronóstico = pronostico, inf_80, sup_80, inf_95, sup_95) |>
+  bind_rows(filas_total) |>
+  mutate(across(-Periodo, \(x) fmt(x, 0))) |>
+  bind_rows(mutate(filas_factor, across(-Periodo, \(x) fmt(x, 3)))) |>
   select(Periodo, Pronóstico, `80 % inf.` = inf_80, `80 % sup.` = sup_80,
          `95 % inf.` = inf_95, `95 % sup.` = sup_95) |>
   knitr::kable(align = "lrrrrr")
 ```
 
-```{r fig-pronostico, fig.cap = "Hurtos mensuales desde 2022 y pronóstico del SARIMA elegido para los doce meses siguientes a la fecha de corte, con intervalos al 80 y 95 %."}
-bandas <- intervalos_corte |>
-  filter(tipo == tipo_intervalo, objetivo == "mes") |>
-  mutate(mes = as.Date(futuro$mes[h]))
+```{r fig-pronostico, fig.cap = "Hurtos mensuales en los cuatro años anteriores a la fecha de corte y pronóstico mensual del SARIMA elegido después de ella, con intervalos al 80 y 95 %. La línea punteada es el promedio mensual que implica el factor recomendado de 1: el total de los doce meses anteriores dividido entre 12."}
+bandas <- entrega$mensual |>
+  pivot_longer(c(inf_80, sup_80, inf_95, sup_95), names_to = c(".value", "nivel"), names_sep = "_") |>
+  mutate(mes = as.Date(mes))
 ggplot() +
-  geom_ribbon(data = filter(bandas, nivel == 95), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.2) +
-  geom_ribbon(data = filter(bandas, nivel == 80), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.35) +
-  geom_line(data = filter(as_tibble(serie), mes >= yearmonth("2022-01")) |> mutate(mes = as.Date(mes)),
+  geom_ribbon(data = filter(bandas, nivel == "95"), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.2) +
+  geom_ribbon(data = filter(bandas, nivel == "80"), aes(mes, ymin = inf, ymax = sup), fill = "steelblue", alpha = 0.35) +
+  geom_line(data = filter(as_tibble(serie), mes > corte - 48) |> mutate(mes = as.Date(mes)),
             aes(mes, hurtos), colour = "grey30") +
-  geom_line(data = tibble(mes = as.Date(futuro$mes), y = y_hat_corte), aes(mes, y), colour = "steelblue4") +
+  geom_line(data = mutate(entrega$mensual, mes = as.Date(mes)), aes(mes, pronostico), colour = "steelblue4") +
+  geom_hline(yintercept = M_corte / 12, linetype = "dotted", colour = "grey30") +
   labs(x = NULL, y = "Hurtos por mes") +
   theme_minimal()
 ```
+
+## Implementación (OE5)
+
+```{r implementacion}
+# Lo que habría entregado la herramienta en dos fechas de corte, con la serie
+# completa para comparar con lo observado después de cada corte
+serie_completa <- leer_serie_procesada()
+# Misma semilla y trayectorias que la sección anterior: en la fecha de corte del
+# informe, las dos tablas coinciden
+dos_cortes <- purrr::map_dfr(c("2024-12", "2025-12"), function(fc) {
+  set.seed(20261203)
+  e <- pronostico_entrega(serie_completa, fc, tipo = tipo_intervalo)
+  despues <- serie_completa$hurtos[serie_completa$mes > e$corte][1:12]
+  t <- split(e$totales, e$totales$metodo)
+  tibble(corte = mes_texto(e$corte), M = e$M,
+         naive_iv = paste(fmt(t$naive_estacional$inf_95), "a", fmt(t$naive_estacional$sup_95)),
+         sarima = t$sarima$total, F_sarima = t$sarima$factor,
+         F_iv = paste(fmt(t$sarima$factor_inf_95, 2), "a", fmt(t$sarima$factor_sup_95, 2)),
+         observado = if (anyNA(despues)) NA_real_ else sum(despues),
+         cubre_naive = observado >= t$naive_estacional$inf_95 & observado <= t$naive_estacional$sup_95,
+         cubre_sarima = observado >= t$sarima$inf_95 & observado <= t$sarima$sup_95)
+})
+```
+
+Todo el trabajo está en el repositorio público <https://github.com/sebas117cyber/st-2026-final-valencia-ariza-cadavid>, con el historial de confirmaciones de los tres integrantes. Las funciones propias están en `R/`, numeradas en el orden del análisis (descarga, limpieza, modelos, diagnóstico, referentes, validación y entrega), y `tests/testthat/` las prueba con datos simulados y con la serie real. El entorno está declarado en `renv.lock`, con versiones fijas de una instantánea del repositorio de paquetes, y `renv::restore()` lo reproduce. El script `ejecutar-todo.R` reconstruye desde los registros crudos la serie mensual, la participación de los municipios y la covariable, corre las pruebas, la validación de origen móvil si no está guardada y el informe. Cada simulación fija su semilla. El `README.md` explica la instalación y la ejecución.
+
+Este informe está parametrizado por la fecha de corte y el horizonte (`params$fecha_corte` y `params$horizonte`): `quarto render informe/trabajo-final.qmd -P fecha_corte:2024-12` lo reconstruye con la muestra hasta esa fecha, de modo que la caracterización, el pronóstico de la sección anterior y su tabla cambian, mientras que la identificación y la validación, que se fijaron con el entrenamiento inicial y los 73 orígenes, no cambian. El repositorio guarda en `informe/renderizados/` el informe con dos fechas de corte, diciembre de 2024 y diciembre de 2025. La @tbl-dos-cortes resume lo que la herramienta habría entregado en cada una. Con corte en diciembre de 2024, el factor recomendado de 1 anticipaba `r fmt(dos_cortes$M[1])` hurtos para 2025 y el SARIMA `r fmt(dos_cortes$sarima[1])`; se observaron `r fmt(dos_cortes$observado[1])`, `r ifelse(dos_cortes$cubre_naive[1], "dentro", "fuera")` del intervalo al 95 % del naive estacional y `r ifelse(dos_cortes$cubre_sarima[1], "dentro", "fuera")` del intervalo del SARIMA. Ese año el SARIMA quedó más cerca, `r fmt(abs(dos_cortes$sarima[1] - dos_cortes$observado[1]))` hurtos frente a `r fmt(abs(dos_cortes$M[1] - dos_cortes$observado[1]))` del naive estacional. Diciembre de 2024 es el último origen de la validación, así que este año ya cuenta en el MASE de los 73 orígenes, y un solo año no cambia la conclusión.
+
+```{r}
+#| label: tbl-dos-cortes
+#| tbl-cap: "Total de los doce meses siguientes que entrega la herramienta en dos fechas de corte. El naive estacional (factor 1) es la recomendación y su total es el de los doce meses hasta el corte; el SARIMA es el complemento; intervalos al 95 % por bootstrap con 5 000 trayectorias. El total observado aún no existe para el corte de diciembre de 2025."
+dos_cortes |>
+  mutate(M = fmt(M), sarima = fmt(sarima), F_sarima = fmt(F_sarima, 3),
+         observado = ifelse(is.na(observado), "", fmt(observado))) |>
+  select(-cubre_naive, -cubre_sarima) |>
+  knitr::kable(align = "lrrrrrr",
+               col.names = c("Fecha de corte", "Naive estacional", "Naive, 95 %", "SARIMA", "Factor del SARIMA", "Factor del SARIMA, 95 %",
+                             "Total observado"))
+```
+
+La aplicación Shiny de `app/app.R`, que se abre con `shiny::runApp("app")`, recibe la fecha de corte y el horizonte y devuelve el factor recomendado y el del SARIMA con sus intervalos, una lectura en texto, el gráfico de la serie con el pronóstico mensual y sus bandas, y las tablas del pronóstico mensual y del total. Llama a la misma función que la sección anterior, de modo que el informe y la aplicación no pueden dar recomendaciones distintas. Su manual está en `app/README.md`.
 
 # Referencias
 
