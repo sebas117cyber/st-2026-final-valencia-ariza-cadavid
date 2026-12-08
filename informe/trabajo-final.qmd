@@ -39,7 +39,7 @@ crossref:
   fig-prefix: "figura"
   tbl-prefix: "tabla"
   eq-prefix: "ec."
-editor: visual
+editor: source
 execute: 
   echo: false
 ---
@@ -852,6 +852,41 @@ dos_cortes |>
 ```
 
 La aplicación Shiny de `app/app.R`, que se abre con `shiny::runApp("app")`, recibe la fecha de corte y el horizonte y devuelve el factor recomendado y el del SARIMA con sus intervalos, una lectura en texto, el gráfico de la serie con el pronóstico mensual y sus bandas, y las tablas del pronóstico mensual y del total. Llama a la misma función que la sección anterior, de modo que el informe y la aplicación no pueden dar recomendaciones distintas. Su manual está en `app/README.md`.
+
+## Conclusión
+
+La respuesta a la pregunta de investigación es negativa: el modelo $SARIMA(0,1,1)(0,0,1)_{12}$ sobre el logaritmo de los hurtos mensuales (con tres atípicos aditivos en septiembre, noviembre y diciembre de 2012) no supera al naive estacional en el pronóstico del total de los doce meses siguientes. En los 73 orígenes evaluados (diciembre de 2018 a diciembre de 2024), el $MASE$ del total anual del SARIMA es de 0,453, prácticamente indistinguible del 0,447 obtenido por el naive estacional (diferencia de 0,007;  prueba de Diebold–Mariano da un estadístico $DM^* = 0,065$, valor $p = 0,526$ no encuentra diferencia )  .En cambio, ambos métodos superan de forma amplia y estadísticamente significativa a la tendencia lineal sobre totales de 36 meses móviles ($MASE = 0,823$; reducción del 45% en el error relativo y $p = 0,007$ frente al SARIMA) y muestran menor error puntual que el suavizamiento de Holt-Winters ($MASE = 0,546$). La inclusión de la tasa de desocupación de Medellín y su área metropolitana como covariable tampoco mejora la precisión ($MASE = 0,455$; prueba de Clark y West con estadístico de $-1,18$ y $p = 0,88$). Para el área actuarial, la recomendación práctica es abandonar la tendencia lineal y adoptar una estrategia dual: para el factor de tendencia de la tarifa anual emplear el naive estacional , y el $SARIMA(0,1,1)(0,0,1)_{12}$ se conserva como complemento para la distribución mensual de la siniestralidad
+
+
+### Límites de los datos.
+
+La serie tiene 180 meses, y la muestra inicial de entrenamiento apenas cubre 96. Con tan pocos ciclos anuales, los parámetros estacionales (Θ1 = 0,274, EE 0,130) se estiman con poca precisión.
+
+El año 2020 concentra una perturbación que cambia el resultado de la comparación. Sin él, el SARIMA gana. Los datos no permiten separar con seguridad el efecto de la pandemia del de la dinámica normal de los hurtos.
+
+
+La serie corresponde a una sola ciudad y a una sola modalidad (automotores, artículo 239 del Código Penal), por lo que no es directamente transferible a otras zonas ni a otros tipos de hurto.
+
+El último año disponible en la fuente llega hasta julio de 2026, pero el análisis usa solo hasta diciembre de 2025, de modo que la evaluación más reciente no fue explotada.
+
+### Límites del método
+
+Existe una baja potencia estadística por solapamiento de horizontes: dado que los 73 orígenes de la validación evalúan totales móviles de doce meses, dos orígenes consecutivos comparten once de sus doce observaciones. En consecuencia, la muestra de validación contiene información equivalente a unos seis años independientes para el total anual.
+
+La sensibilidad del nivel local a choques transitorios: con $d = 1$ y $\hat{\theta}_1 \approx -0,70$ (y $-0,77$ al corte de 2025), el SARIMA opera como un nivel local que pondera cerca del 23% al 30% de la innovación más reciente. Si bien esto minimiza el error mes a mes, provoca que un choque transitorio de un solo mes como abril de 2020 arrastre a la baja la proyección de todo el año siguiente(pronosticando entre 615 y 840 hurtos frente a más de 900 observados), mientras que el naive estacional diluye ese mes atípico en $1/12$ del total anual.
+
+Omisión de la incertidumbre paramétrica y especificación fija: los intervalos de predicción (tanto gaussianos como por bootstrap) condicionan en los parámetros estimados sin incorporar su varianza de estimación, y en la regresión con errores SARIMA no propagan la incertidumbre de pronóstico de la covariable futura $x_{t_0+h}$. Asimismo la transformación ($\lambda = 0$), las intervenciones de 2012 y los órdenes $(0,1,1)(0,0,1)_{12}$ se fijaron con el entrenamiento inicial (2011–2018) y no se reidentifican automáticamente hacienco que el modelo final esté ajustado a esta muestra especificamente.
+
+### Líneas de trabajo futuro
+
+Registrar las predicciones del total de doce meses a partir de un corte posterior a diciembre de 2025, usando las observaciones de 2026 disponibles en la fuente, para comprobar si la igualdad de desempeño entre el SARIMA y el naive estacional.
+
+Aplicar una combinación de pronósticos y modelos con detección automática de intervenciones dado que el naive estacional aporta estabilidad anual ante choques transitorios y el SARIMA ofrece mayor precisión mensual y evaluar esquemas de combinación lineal de pronósticos entre ambos métodos.
+
+Reevaluar el modelo para todo el Valle de Aburrá y evaluar por municipio o subregión y estimar su pronóstico adecuado
+
+Por último integrar la exposición vehicular y modelación conjunta de frecuencia y severidad incorporarando el registro mensual del parque automotor matriculado en Medellín y el Valle de Aburrá para modelar tasas de hurto en lugar de conteos brutos, acoplando este pronóstico con modelos de severidad neta de recuperaciones para estimar directamente la prima pura de riesgo.
+
 
 # Referencias
 

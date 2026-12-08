@@ -2405,6 +2405,12 @@ window.Quarto = {
   <li><a href="#validación-oe4" id="toc-validación-oe4" class="nav-link" data-scroll-target="#validación-oe4"><span class="header-section-number">6.4</span> Validación (OE4)</a></li>
   <li><a href="#pronóstico-con-la-fecha-de-corte" id="toc-pronóstico-con-la-fecha-de-corte" class="nav-link" data-scroll-target="#pronóstico-con-la-fecha-de-corte"><span class="header-section-number">6.5</span> Pronóstico con la fecha de corte</a></li>
   <li><a href="#implementación-oe5" id="toc-implementación-oe5" class="nav-link" data-scroll-target="#implementación-oe5"><span class="header-section-number">6.6</span> Implementación (OE5)</a></li>
+  <li><a href="#conclusión" id="toc-conclusión" class="nav-link" data-scroll-target="#conclusión"><span class="header-section-number">6.7</span> Conclusión</a>
+  <ul class="collapse">
+  <li><a href="#límites-de-los-datos." id="toc-límites-de-los-datos." class="nav-link" data-scroll-target="#límites-de-los-datos."><span class="header-section-number">6.7.1</span> Límites de los datos.</a></li>
+  <li><a href="#límites-del-método" id="toc-límites-del-método" class="nav-link" data-scroll-target="#límites-del-método"><span class="header-section-number">6.7.2</span> Límites del método</a></li>
+  <li><a href="#líneas-de-trabajo-futuro" id="toc-líneas-de-trabajo-futuro" class="nav-link" data-scroll-target="#líneas-de-trabajo-futuro"><span class="header-section-number">6.7.3</span> Líneas de trabajo futuro</a></li>
+  </ul></li>
   </ul></li>
   <li><a href="#referencias" id="toc-referencias" class="nav-link" data-scroll-target="#referencias"><span class="header-section-number">7</span> Referencias</a></li>
   <li><a href="#información-de-la-sesión" id="toc-información-de-la-sesión" class="nav-link" data-scroll-target="#información-de-la-sesión"><span class="header-section-number">8</span> Información de la sesión</a></li>
@@ -2435,7 +2441,7 @@ window.Quarto = {
     <div>
     <div class="quarto-title-meta-heading">Fecha de publicación</div>
     <div class="quarto-title-meta-contents">
-      <p class="date">7 de diciembre de 2026</p>
+      <p class="date">8 de diciembre de 2026</p>
     </div>
   </div>
   
@@ -4117,6 +4123,30 @@ Tabla 14: Total de los doce meses siguientes que entrega la herramienta en dos 
 </div>
 </div>
 <p>La aplicación Shiny de <code>app/app.R</code>, que se abre con <code>shiny::runApp(&quot;app&quot;)</code>, recibe la fecha de corte y el horizonte y devuelve el factor recomendado y el del SARIMA con sus intervalos, una lectura en texto, el gráfico de la serie con el pronóstico mensual y sus bandas, y las tablas del pronóstico mensual y del total. Llama a la misma función que la sección anterior, de modo que el informe y la aplicación no pueden dar recomendaciones distintas. Su manual está en <code>app/README.md</code>.</p>
+</section>
+<section id="conclusión" class="level2" data-number="6.7">
+<h2 data-number="6.7" class="anchored" data-anchor-id="conclusión"><span class="header-section-number">6.7</span> Conclusión</h2>
+<p>La respuesta a la pregunta de investigación es negativa: el modelo <span class="math inline">\(SARIMA(0,1,1)(0,0,1)_{12}\)</span> sobre el logaritmo de los hurtos mensuales (con tres atípicos aditivos en septiembre, noviembre y diciembre de 2012) no supera al naive estacional en el pronóstico del total de los doce meses siguientes. En los 73 orígenes evaluados (diciembre de 2018 a diciembre de 2024), el <span class="math inline">\(MASE\)</span> del total anual del SARIMA es de 0,453, prácticamente indistinguible del 0,447 obtenido por el naive estacional (diferencia de 0,007; prueba de Diebold–Mariano da un estadístico <span class="math inline">\(DM^* = 0,065\)</span>, valor <span class="math inline">\(p = 0,526\)</span> no encuentra diferencia ) .En cambio, ambos métodos superan de forma amplia y estadísticamente significativa a la tendencia lineal sobre totales de 36 meses móviles (<span class="math inline">\(MASE = 0,823\)</span>; reducción del 45% en el error relativo y <span class="math inline">\(p = 0,007\)</span> frente al SARIMA) y muestran menor error puntual que el suavizamiento de Holt-Winters (<span class="math inline">\(MASE = 0,546\)</span>). La inclusión de la tasa de desocupación de Medellín y su área metropolitana como covariable tampoco mejora la precisión (<span class="math inline">\(MASE = 0,455\)</span>; prueba de Clark y West con estadístico de <span class="math inline">\(-1,18\)</span> y <span class="math inline">\(p = 0,88\)</span>). Para el área actuarial, la recomendación práctica es abandonar la tendencia lineal y adoptar una estrategia dual: para el factor de tendencia de la tarifa anual emplear el naive estacional , y el <span class="math inline">\(SARIMA(0,1,1)(0,0,1)_{12}\)</span> se conserva como complemento para la distribución mensual de la siniestralidad</p>
+<section id="límites-de-los-datos." class="level3" data-number="6.7.1">
+<h3 data-number="6.7.1" class="anchored" data-anchor-id="límites-de-los-datos."><span class="header-section-number">6.7.1</span> Límites de los datos.</h3>
+<p>La serie tiene 180 meses, y la muestra inicial de entrenamiento apenas cubre 96. Con tan pocos ciclos anuales, los parámetros estacionales (Θ1 = 0,274, EE 0,130) se estiman con poca precisión.</p>
+<p>El año 2020 concentra una perturbación que cambia el resultado de la comparación. Sin él, el SARIMA gana. Los datos no permiten separar con seguridad el efecto de la pandemia del de la dinámica normal de los hurtos.</p>
+<p>La serie corresponde a una sola ciudad y a una sola modalidad (automotores, artículo 239 del Código Penal), por lo que no es directamente transferible a otras zonas ni a otros tipos de hurto.</p>
+<p>El último año disponible en la fuente llega hasta julio de 2026, pero el análisis usa solo hasta diciembre de 2025, de modo que la evaluación más reciente no fue explotada.</p>
+</section>
+<section id="límites-del-método" class="level3" data-number="6.7.2">
+<h3 data-number="6.7.2" class="anchored" data-anchor-id="límites-del-método"><span class="header-section-number">6.7.2</span> Límites del método</h3>
+<p>Existe una baja potencia estadística por solapamiento de horizontes: dado que los 73 orígenes de la validación evalúan totales móviles de doce meses, dos orígenes consecutivos comparten once de sus doce observaciones. En consecuencia, la muestra de validación contiene información equivalente a unos seis años independientes para el total anual.</p>
+<p>La sensibilidad del nivel local a choques transitorios: con <span class="math inline">\(d = 1\)</span> y <span class="math inline">\(\hat{\theta}_1 \approx -0,70\)</span> (y <span class="math inline">\(-0,77\)</span> al corte de 2025), el SARIMA opera como un nivel local que pondera cerca del 23% al 30% de la innovación más reciente. Si bien esto minimiza el error mes a mes, provoca que un choque transitorio de un solo mes como abril de 2020 arrastre a la baja la proyección de todo el año siguiente(pronosticando entre 615 y 840 hurtos frente a más de 900 observados), mientras que el naive estacional diluye ese mes atípico en <span class="math inline">\(1/12\)</span> del total anual.</p>
+<p>Omisión de la incertidumbre paramétrica y especificación fija: los intervalos de predicción (tanto gaussianos como por bootstrap) condicionan en los parámetros estimados sin incorporar su varianza de estimación, y en la regresión con errores SARIMA no propagan la incertidumbre de pronóstico de la covariable futura <span class="math inline">\(x_{t_0+h}\)</span>. Asimismo la transformación (<span class="math inline">\(\lambda = 0\)</span>), las intervenciones de 2012 y los órdenes <span class="math inline">\((0,1,1)(0,0,1)_{12}\)</span> se fijaron con el entrenamiento inicial (2011–2018) y no se reidentifican automáticamente hacienco que el modelo final esté ajustado a esta muestra especificamente.</p>
+</section>
+<section id="líneas-de-trabajo-futuro" class="level3" data-number="6.7.3">
+<h3 data-number="6.7.3" class="anchored" data-anchor-id="líneas-de-trabajo-futuro"><span class="header-section-number">6.7.3</span> Líneas de trabajo futuro</h3>
+<p>Registrar las predicciones del total de doce meses a partir de un corte posterior a diciembre de 2025, usando las observaciones de 2026 disponibles en la fuente, para comprobar si la igualdad de desempeño entre el SARIMA y el naive estacional.</p>
+<p>Aplicar una combinación de pronósticos y modelos con detección automática de intervenciones dado que el naive estacional aporta estabilidad anual ante choques transitorios y el SARIMA ofrece mayor precisión mensual y evaluar esquemas de combinación lineal de pronósticos entre ambos métodos.</p>
+<p>Reevaluar el modelo para todo el Valle de Aburrá y evaluar por municipio o subregión y estimar su pronóstico adecuado</p>
+<p>Por último integrar la exposición vehicular y modelación conjunta de frecuencia y severidad incorporarando el registro mensual del parque automotor matriculado en Medellín y el Valle de Aburrá para modelar tasas de hurto en lugar de conteos brutos, acoplando este pronóstico con modelos de severidad neta de recuperaciones para estimar directamente la prima pura de riesgo.</p>
+</section>
 </section>
 </section>
 <section id="referencias" class="level1" data-number="7">
