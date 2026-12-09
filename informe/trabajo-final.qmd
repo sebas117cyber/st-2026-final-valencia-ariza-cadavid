@@ -887,6 +887,38 @@ Reevaluar el modelo para todo el Valle de Aburrá y evaluar por municipio o subr
 
 Por último integrar la exposición vehicular y modelación conjunta de frecuencia y severidad incorporarando el registro mensual del parque automotor matriculado en Medellín y el Valle de Aburrá para modelar tasas de hurto en lugar de conteos brutos, acoplando este pronóstico con modelos de severidad neta de recuperaciones para estimar directamente la prima pura de riesgo.
 
+# Declaración de uso de IA
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+library(knitr)
+library(kableExtra)
+
+# 1. Crear los datos con el texto de tu tabla
+tabla_ia <- data.frame(
+  `IA que se utilizaron` = c("Gemini", "Claude"),
+  `Qué se le pidió` = c(
+    "Gemini se utilizó como una herramienta de redacción, ya que corrige nuestras fallas ortográficas y mejora la coherencia del trabajo, entregando respuestas en LaTeX. Los puntos donde se utilizó la herramienta de Gemini fueron los siguientes: punto 1, punto 2, punto 3, punto 5.2, punto 5.3 y casi todo el punto 6 (quitando las conclusiones del punto 6.7).",
+    
+    "Claude se utilizó como herramienta para hacer códigos en RStudio, corregía nuestros códigos y modificaba nuestras funciones propias para que se acomodaran al trabajo, entregando tablas y gráficas para la realización del trabajo final. Las situaciones donde se utilizó Claude fueron las siguientes: la creación del mapa de Antioquia donde se discrimina la proporción de hurtos de automóviles en el departamento, la creación de fórmulas en LaTeX para el marco teórico teniendo en cuenta los slides del curso de \"Series de Tiempo\", la creación de las tablas de la 5 a la 11 ya que los códigos arrojaban error y Claude los corrigió, se utilizó para modificar el YAML para que el qmd renderizara sin problemas y por último se utilizó para la creación de esta tabla."
+  ),
+  check.names = FALSE
+)
+
+# 2. Generar la tabla con el mismo estilo de la segunda imagen
+kable(tabla_ia, format = "html", align = c("l", "l")) |>
+  kable_styling(
+    bootstrap_options = c("striped", "hover"),
+    full_width = TRUE,
+    position = "center"
+  ) |>
+  column_spec(1, bold = TRUE, width = "20%") |>
+  column_spec(2, width = "80%")
+```
+
 
 # Referencias
 
