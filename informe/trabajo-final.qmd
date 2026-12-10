@@ -16,6 +16,7 @@ format:
     number-sections: true
     toc: true
     embed-resources: true
+    format-links: false
   pdf:
     number-sections: true
     toc: true
@@ -114,7 +115,7 @@ ggplot(mapa) +
 
 La muestra va de enero de 2011 a `r mes_texto(max(serie$mes))`, con $T = `r nrow(serie)`$ meses y `r fmt(sum(serie$hurtos))` hurtos. El año 2010 queda fuera porque parece incompleto (815 hurtos, frente a 2 001 en 2011), y los meses de 2026 porque la fuente aún consolida sus cifras; el informe está parametrizado por la fecha de corte para extender la muestra cuando se consoliden.
 
-El nivel cambia por tramos: en promedio, entre 138 y 167 hurtos por mes en 2011–2013, entre 72 y 99 en 2014–2021, entre 86 y 92 en 2022–2024 y 77 en 2025. Hay meses atípicos: septiembre, noviembre y diciembre de 2012 (92, 54 y 61 hurtos, frente a 148 en octubre de 2012 y 187 en enero de 2013, una caída que sugiere un problema de registro) y abril de 2020 (21 hurtos, por el aislamiento obligatorio). Hay además dos cambios de nivel candidatos: la caída de 2014 y el aumento de 2017, año en que la integración de los registros de la Policía y la Fiscalía y la denuncia virtual restaron comparabilidad a la serie [@rodriguez2018]. La estacionalidad es débil; la sección de solución la cuantifica.
+El nivel cambia por tramos: en promedio, entre 138 y 167 hurtos por mes en 2011–2013, entre 72 y 99 en 2014–2021, entre 86 y 92 en 2022–2024 y 77 en 2025. Hay meses atípicos: septiembre, noviembre y diciembre de 2012 (92, 54 y 61 hurtos, frente a 148 en octubre de 2012 y 187 en enero de 2013, una caída que sugiere un problema de registro) , abril de 2020 (21 hurtos, por el aislamiento obligatorio) y diciembre de 2024 (51 hurtos, sin una causa documentada). Hay además dos cambios de nivel candidatos: la caída de 2014 y el aumento de 2017, año en que la integración de los registros de la Policía y la Fiscalía y la denuncia virtual restaron comparabilidad a la serie [@rodriguez2018]. La estacionalidad es débil; la sección de solución la cuantifica.
 
 ## Usuario, decisión y práctica vigente
 
@@ -148,7 +149,7 @@ Determinar en qué medida un modelo SARIMA reduce el MASE del pronóstico del to
 
 3.  Estimar por máxima verosimilitud y diagnosticar los SARIMA candidatos con intervenciones, y la versión con desempleo como regresión con errores SARIMA. Producto: tabla de coeficientes con errores estándar, criterios de información y diagnóstico de residuos.
 
-4.  Comparar la precisión del SARIMA con la de los tres referentes en origen móvil, con entrenamiento inicial de enero de 2011 a diciembre de 2018 (96 meses) y 73 orígenes, de diciembre de 2018 a diciembre de 2024. Producto: MASE del total y error del factor de tendencia, MASE y RMSE por horizonte, cobertura empírica al 80 y al 95 % (gaussiana y por bootstrap), Diebold y Mariano frente a cada referente, Clark y West para la covariable, sensibilidad a la ventana (creciente frente a fija de 96 meses) y a excluir los orígenes cuyo horizonte incluye 2020, y veredicto.
+4.  Comparar la precisión del SARIMA con la de los tres referentes en origen móvil, con entrenamiento inicial de enero de 2011 a diciembre de 2018 (96 meses) y 73 orígenes, de diciembre de 2018 a diciembre de 2024. Producto: MASE del total y error del factor de tendencia, MASE y RMSE por horizonte, cobertura empírica al 80 y al 95 % (gaussiana y por bootstrap), Diebold y Mariano frente a cada referente, Clark y West para la covariable, sensibilidad a la ventana (creciente frente a fija de 96 meses), a excluir los orígenes cuyo horizonte incluye 2020 y al orden de integración ($d = 0$ con cambio de nivel), y veredicto.
 
 5.  Implementar el pronóstico en una herramienta que el área actuarial pueda consultar sin asistencia. Producto: aplicación Shiny que recibe la fecha de corte y el horizonte y devuelve el pronóstico mensual, el total de doce meses y el factor de tendencia con sus intervalos, e informe Quarto parametrizado.
 
@@ -245,7 +246,7 @@ $$
 \hat y_{t_0+h\mid t_0} = g_\lambda^{-1}(\hat w_{t_0+h\mid t_0}) \left[ 1 + \frac{\hat\sigma_h^2 (1 - \lambda)}{2 (\lambda \hat w_{t_0+h\mid t_0} + 1)^2} \right],
 $$ {#eq-sesgo}
 
-que con $\lambda = 0$ es $\exp(\hat w)(1 + \hat\sigma_h^2/2)$ [@fpp3, sec. 5.6], y $\hat S_{t_0} = \sum_{h=1}^{12} \hat y_{t_0+h\mid t_0}$. Los intervalos de $S_{t_0}$ y de $F_{t_0}$ salen de los cuantiles de $R = 5000$ trayectorias simuladas, con innovaciones gaussianas o con residuos remuestreados si la normalidad no se sostiene [@fpp3, sec. 5.5]. Ningún intervalo incorpora la incertidumbre de los parámetros.
+que con $\lambda = 0$ es $\exp(\hat w)(1 + \hat\sigma_h^2/2)$ [@fpp3, sec. 5.6], y $\hat S_{t_0} = \sum_{h=1}^{12} \hat y_{t_0+h\mid t_0}$. Los intervalos de $S_{t_0}$ y de $F_{t_0}$ salen de los cuantiles de $R = 5000$ trayectorias simuladas, con innovaciones gaussianas o con residuos remuestreados [@fpp3, sec. 5.5]; el pronóstico final usa el tipo cuya cobertura empírica quedó más cerca de la nominal en la validación. Ningún intervalo incorpora la incertidumbre de los parámetros.
 
 ## Referentes
 
@@ -305,9 +306,7 @@ Los dos informes del grupo de Gorr para el Instituto Nacional de Justicia de Est
 
 @ashby2023 compara diez métodos en doce ciudades con 48 orígenes móviles y encuentra que la combinación de ETS, modelo lineal, naive estacional y STL supera al naive a horizontes largos. @ashby2020 es la única fuente que modela el robo de vehículos con SARIMA, pero lo usa como contrafactual de 2020 y reporta el MASE dentro de muestra. @hahn2023 ajusta SARIMA a conteos mensuales con una sola partición de prueba, y @guerra2024 elige automáticamente entre suavizamiento y SARIMA para el hurto a personas en Medellín. @perez2025 muestran que, con conteos semanales pequeños por comuna, las redes recurrentes reducen el RMSE medio frente a ARIMA, sin prueba formal de la diferencia.
 
-En el dominio colombiano, @medina2017 modelan la frecuencia mensual del hurto de vehículos asegurados con una binomial negativa y la proyectan sin validación fuera de muestra, y @rodriguez2018 documentan que la integración de los registros de la Policía y la Fiscalía y la denuncia virtual, desde 2017, aumentaron las cifras registradas sin que necesariamente aumentara el delito.
-
-La referencia @personeria2015 analiza el impacto de las políticas y estrategias públicas de seguridad implementadas en Medellín entre 2011 y 2015. En ese periodo, se identificaron cambios sustanciales en la dinámica de los hurtos de automotores, cuya disminución se relacionó con medidas como el aumento del pie de fuerza, la implementación de cuadrantes y la renovación de la infraestructura.
+En el dominio colombiano, @medina2017 modelan la frecuencia mensual del hurto de vehículos asegurados con una binomial negativa y la proyectan sin validación fuera de muestra, y @rodriguez2018 documentan que la integración de los registros de la Policía y la Fiscalía y la denuncia virtual, desde 2017, aumentaron las cifras registradas sin que necesariamente aumentara el delito. Para Medellín, @personeria2015 analiza las políticas de seguridad de 2011 a 2015 y relaciona la caída de los hurtos de automotores en ese periodo con el aumento del pie de fuerza, los cuadrantes y la renovación de la infraestructura, lo que da un contexto para la caída de nivel de 2011–2014.
 
 La @tbl-literatura resume las diez fuentes. La literatura también da una referencia para calibrar el resultado propio: a un mes, el MAPE de los conteos mensuales de delitos ronda el 20 % en unidades con unos 30 delitos al mes [@gorr2002], el menor MAPE de los delitos contra la propiedad por precinto es de 9,4 a 10,5 % [@cohen2005], y a nivel de ciudad el error ponderado de la mejor combinación es del 6,6 % [@ashby2023]. La serie de Medellín, con 70 a 100 hurtos al mes desde 2014, está en el rango de conteos en que esos errores se obtuvieron, aunque las métricas no son directamente comparables con el MASE.
 
@@ -354,7 +353,7 @@ ggplot(serie, aes(x = as.Date(mes), y = hurtos)) +
   theme_minimal()
 ```
 
-La @fig-serie muestra la serie completa. El nivel cae de forma sostenida entre 2011 y 2016, se estabiliza entre 70 y 100 hurtos mensuales desde 2015 y no muestra una tendencia clara después. Los tres meses de 2012 marcados quedan muy por debajo de sus vecinos, y abril de 2020 es el mínimo de la serie, durante el aislamiento obligatorio. La variabilidad es mayor cuando el nivel es más alto, lo que motiva la transformación de la sección siguiente.
+La @fig-serie muestra la serie completa. El nivel cae de forma sostenida entre 2011 y 2014, se estabiliza entre 70 y 100 hurtos mensuales desde 2014 y no muestra una tendencia clara después. Los tres meses de 2012 marcados quedan muy por debajo de sus vecinos, y abril de 2020 es el mínimo de la serie, durante el aislamiento obligatorio. La variabilidad es mayor cuando el nivel es más alto, lo que motiva la transformación de la sección siguiente.
 
 ```{r stl}
 stl_entrenamiento <- entrenamiento |>
@@ -367,7 +366,18 @@ fs <- fuerza_estacional(entrenamiento, log(hurtos))
 ```
 
 ```{r fig-stl, fig.cap = "Descomposición STL robusta del logaritmo de los hurtos mensuales en el entrenamiento (enero de 2011 a diciembre de 2018). De arriba abajo: serie, tendencia, componente estacional y resto, todos en logaritmos de hurtos por mes."}
-autoplot(stl_entrenamiento) + labs(x = "Mes") + theme_minimal()
+componentes_stl <- c("Serie", "Tendencia", "Estacional", "Resto")
+stl_entrenamiento |>
+  as_tibble() |>
+  transmute(mes = as.Date(mes), Serie = `log(hurtos)`, Tendencia = trend,
+            Estacional = season_year, Resto = remainder) |>
+  pivot_longer(-mes) |>
+  mutate(name = factor(name, levels = componentes_stl)) |>
+  ggplot(aes(mes, value)) +
+  geom_line(colour = "grey30") +
+  facet_grid(name ~ ., scales = "free_y") +
+  labs(x = "Mes", y = "Logaritmo de hurtos por mes") +
+  theme_minimal()
 ```
 
 La descomposición STL de la @fig-stl atribuye casi toda la variación a la tendencia. El componente estacional es pequeño: la fuerza estacional es $\text{FE} = `r fmt(fs$fuerza_estacional, 2)`$, lejos del umbral de 0,64. La @tbl-indices traduce el componente estacional a índices multiplicativos: van de `r fmt(min(indices$indice), 2)` en el mes más bajo a `r fmt(max(indices$indice), 2)` en el más alto, es decir, de `r fmt(100 * (1 - min(indices$indice)))` % menos a `r fmt(100 * (max(indices$indice) - 1))` % más hurtos que un mes típico, y no forman un patrón regular a lo largo del año. El resto concentra los atípicos de 2012.
@@ -394,7 +404,8 @@ tibble::tribble(
   "Diciembre de 2012", "61", "Problema de registro", "Atípico aditivo (iteración 2)",
   "Enero de 2014", "100", "Caída de nivel", "Cambio de nivel probado y descartado",
   "Enero de 2017", "81", "Integración de registros y denuncia virtual", "Cambio de nivel probado y descartado",
-  "Abril de 2020", "21", "Aislamiento obligatorio", "Fuera del entrenamiento; sensibilidad en la validación"
+  "Abril de 2020", "21", "Aislamiento obligatorio", "Fuera del entrenamiento; sensibilidad en la validación",
+  "Diciembre de 2024", "51", "Sin causa documentada", "Fuera del entrenamiento; la validación lo enfrenta tal como ocurrió"
 ) |>
   knitr::kable()
 ```
@@ -481,10 +492,13 @@ tabla_raiz |>
 ## Identificación, estimación y diagnóstico (OE3)
 
 ```{r fig-acf, fig.cap = "ACF y PACF de la primera diferencia del logaritmo de los hurtos mensuales en el entrenamiento, hasta el rezago 36. Las líneas punteadas son las bandas de $\\pm 1{,}96/\\sqrt{T}$."}
-entrenamiento |>
-  mutate(dlog = difference(log(hurtos))) |>
-  gg_tsdisplay(dlog, plot_type = "partial", lag_max = 36) +
-  labs(y = "Diferencia del log")
+dlog <- entrenamiento |> mutate(dlog = difference(log(hurtos))) |> select(mes, dlog)
+p_dlog <- ggplot(dlog, aes(as.Date(mes), dlog)) +
+  geom_line(colour = "grey30") + geom_point(size = 0.6, colour = "grey30") +
+  labs(x = "Mes", y = "Diferencia del log")
+p_acf <- ACF(dlog, dlog, lag_max = 36) |> autoplot() + labs(x = "Rezago (meses)", y = "ACF")
+p_pacf <- PACF(dlog, dlog, lag_max = 36) |> autoplot() + labs(x = "Rezago (meses)", y = "PACF")
+p_dlog / (p_acf | p_pacf) & theme_minimal()
 ```
 
 ```{r acf-valores}
@@ -524,7 +538,7 @@ elegido <- filter(rejilla, elegido)
 orden_elegido <- c(elegido$p, 1, elegido$q, elegido$P, 0, elegido$Q)
 ```
 
-Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, las rejillas con los cuatro valores de $\lambda$ (la del logaritmo es la de la @tbl-rejilla) la versión con deriva y la rejilla con $d = 0$, se exploraron `r 5 + sum(purrr::map_int(rejillas_lambda, nrow)) + 1 + nrow(rejilla_d0)` especificaciones.
+Con las tres intervenciones fijas, se estimaron todos los SARIMA$(p,1,q)(P,0,Q)_{12}$ con $p, q \leq 2$ y $P, Q \leq 1$: `r nrow(rejilla)` especificaciones con la misma diferenciación y la misma muestra, de las que `r sum(is.na(rejilla$aicc))` no convergió. La regla de selección se fijó antes de ver los resultados: se descartan los modelos con alguna raíz autorregresiva o de medias móviles de módulo menor que 1,01, y entre los admisibles a menos de dos unidades del menor AICc se elige el de menos parámetros. La @tbl-rejilla muestra los diez modelos de menor AICc. Los tres primeros tienen una raíz de medias móviles sobre el círculo unitario ($\hat\theta_2 \approx 1$), señal de sobrediferenciación, y se descartaron. Entre los admisibles, el SARIMA$(`r elegido$p`,1,`r elegido$q`)(`r elegido$P`,0,`r elegido$Q`)_{12}$ tiene el menor número de parámetros a menos de dos unidades del mínimo y fue el elegido. El SARIMA(0,1,1)(1,0,0)$_{12}$, con el mismo número de parámetros y un AICc apenas mayor, queda como especificación alterna para la sensibilidad. En total, contando las cinco iteraciones, las rejillas con los cuatro valores de $\lambda$ (la del logaritmo es la de la @tbl-rejilla), la versión con deriva y la rejilla con $d = 0$, se exploraron `r 5 + sum(purrr::map_int(rejillas_lambda, nrow)) + 1 + nrow(rejilla_d0)` especificaciones.
 
 ```{r}
 #| label: tbl-rejilla
@@ -570,7 +584,15 @@ coeficientes |>
 ```
 
 ```{r fig-residuos, fig.cap = "Residuos del SARIMA elegido en el entrenamiento (logaritmo de hurtos por mes): serie temporal, ACF hasta el rezago 36 e histograma."}
-gg_tsresiduals(ajuste_elegido, lag_max = 36)
+res <- augment(ajuste_elegido) |> as_tibble() |> select(mes, .innov) |> as_tsibble(index = mes)
+p_res <- ggplot(res, aes(as.Date(mes), .innov)) +
+  geom_line(colour = "grey30") + geom_point(size = 0.6, colour = "grey30") +
+  labs(x = "Mes", y = "Residuo (log)")
+p_res_acf <- ACF(res, .innov, lag_max = 36) |> autoplot() + labs(x = "Rezago (meses)", y = "ACF")
+p_hist <- ggplot(res, aes(.innov)) +
+  geom_histogram(bins = 15, fill = "grey60", colour = "white") +
+  labs(x = "Residuo (log)", y = "Meses")
+p_res / (p_res_acf | p_hist) & theme_minimal()
 ```
 
 ```{r diagnostico}
