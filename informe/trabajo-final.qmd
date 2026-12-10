@@ -1,6 +1,6 @@
 ---
 title: "Pronóstico del hurto mensual de automóviles en Medellín para la tarifa del seguro de hurto"
-subtitle: "Trabajo final, hito H6: implementación. Series de tiempo univariadas (3009297), 2026-II. Prof. Juan Pablo Valencia Arango. Universidad Nacional de Colombia, sede Medellín"
+subtitle: "Trabajo final, entrega final. Series de tiempo univariadas (3009297), 2026-II. Prof. Juan Pablo Valencia Arango. Universidad Nacional de Colombia, sede Medellín"
 author:
   - Julián Esteban Ariza Caro
   - Andres Felipe Cadavid Sanguino
@@ -853,72 +853,55 @@ dos_cortes |>
 
 La aplicación Shiny de `app/app.R`, que se abre con `shiny::runApp("app")`, recibe la fecha de corte y el horizonte y devuelve el factor recomendado y el del SARIMA con sus intervalos, una lectura en texto, el gráfico de la serie con el pronóstico mensual y sus bandas, y las tablas del pronóstico mensual y del total. Llama a la misma función que la sección anterior, de modo que el informe y la aplicación no pueden dar recomendaciones distintas. Su manual está en `app/README.md`.
 
-## Conclusión
+# Conclusiones
 
-La respuesta a la pregunta de investigación es negativa: el modelo $SARIMA(0,1,1)(0,0,1)_{12}$ sobre el logaritmo de los hurtos mensuales (con tres atípicos aditivos en septiembre, noviembre y diciembre de 2012) no supera al naive estacional en el pronóstico del total de los doce meses siguientes. En los 73 orígenes evaluados (diciembre de 2018 a diciembre de 2024), el $MASE$ del total anual del SARIMA es de 0,453, prácticamente indistinguible del 0,447 obtenido por el naive estacional (diferencia de 0,007;  prueba de Diebold–Mariano da un estadístico $DM^* = 0,065$, valor $p = 0,526$ no encuentra diferencia )  .En cambio, ambos métodos superan de forma amplia y estadísticamente significativa a la tendencia lineal sobre totales de 36 meses móviles ($MASE = 0,823$; reducción del 45% en el error relativo y $p = 0,007$ frente al SARIMA) y muestran menor error puntual que el suavizamiento de Holt-Winters ($MASE = 0,546$). La inclusión de la tasa de desocupación de Medellín y su área metropolitana como covariable tampoco mejora la precisión ($MASE = 0,455$; prueba de Clark y West con estadístico de $-1,18$ y $p = 0,88$). Para el área actuarial, la recomendación práctica es abandonar la tendencia lineal y adoptar una estrategia dual: para el factor de tendencia de la tarifa anual emplear el naive estacional , y el $SARIMA(0,1,1)(0,0,1)_{12}$ se conserva como complemento para la distribución mensual de la siniestralidad
+La respuesta a la pregunta de investigación es negativa: el SARIMA(0,1,1)(0,0,1)$_{12}$ sobre el logaritmo de los hurtos mensuales, con los tres atípicos aditivos de septiembre, noviembre y diciembre de 2012, no reduce el MASE del total de los doce meses siguientes frente al naive estacional. En los 73 orígenes de diciembre de 2018 a diciembre de 2024, el MASE del total del SARIMA es 0,453 y el del naive estacional 0,447, una diferencia de 0,007 que Diebold y Mariano no distingue de cero ($DM^* = 0{,}065$, valor p de 0,53). Los dos métodos superan con amplitud a la tendencia lineal sobre totales de doce meses móviles, que es la práctica vigente (MASE de 0,823; el SARIMA reduce el error en un 45 %, con valor p de 0,007, y el naive estacional con valor p de 0,001), y tienen un MASE menor que el de Holt–Winters (0,546), aunque esa diferencia no es significativa (valor p de 0,10). El error esperable del factor recomendado es de unos 0,08: en la validación, el error absoluto medio del factor de tendencia fue de 0,078 con el naive estacional y de 0,081 con el SARIMA, frente a 0,150 con la tendencia lineal; es decir, el total del año siguiente se apartó en promedio un 8 % del factor entregado. La tasa de desocupación de Medellín A.M. como covariable tampoco mejora el pronóstico (MASE de 0,455; Clark y West, estadístico de $-1{,}18$ y valor p de 0,88). Para el área actuarial, la recomendación es abandonar la tendencia lineal y usar el naive estacional para el factor de tendencia de la tarifa anual, y conservar el SARIMA como complemento para el perfil mensual de la siniestralidad durante la vigencia.
 
+## Límites de los datos
 
-### Límites de los datos.
+La serie tiene 180 meses y el entrenamiento inicial apenas 96, de modo que los parámetros estacionales se estiman con poca precisión ($\hat\Theta_1 = 0{,}274$, con error estándar de 0,130).
 
-La serie tiene 180 meses, y la muestra inicial de entrenamiento apenas cubre 96. Con tan pocos ciclos anuales, los parámetros estacionales (Θ1 = 0,274, EE 0,130) se estiman con poca precisión.
+El año 2020 concentra una perturbación que cambia el resultado de la comparación: sin los 23 orígenes cuyo horizonte lo incluye, el SARIMA tiene el menor MASE del total (0,467, frente a 0,519 del naive estacional) y la respuesta sería afirmativa. Los datos no permiten separar con seguridad el efecto de la pandemia de la dinámica habitual de los hurtos.
 
-El año 2020 concentra una perturbación que cambia el resultado de la comparación. Sin él, el SARIMA gana. Los datos no permiten separar con seguridad el efecto de la pandemia del de la dinámica normal de los hurtos.
+La serie corresponde a una sola ciudad y a una sola modalidad (automotores, artículo 239 del Código Penal), por lo que el resultado no es directamente transferible a otras zonas ni a otros tipos de hurto. Además, son hurtos denunciados: los cambios de registro, como los de 2012 y la integración de 2017, entran en la serie como si fueran cambios del delito.
 
+La fuente llega hasta julio de 2026, pero esos meses aún se consolidan, así que la muestra termina en diciembre de 2025 y el pronóstico para 2026 todavía no se puede contrastar con lo observado.
 
-La serie corresponde a una sola ciudad y a una sola modalidad (automotores, artículo 239 del Código Penal), por lo que no es directamente transferible a otras zonas ni a otros tipos de hurto.
+## Límites del método
 
-El último año disponible en la fuente llega hasta julio de 2026, pero el análisis usa solo hasta diciembre de 2025, de modo que la evaluación más reciente no fue explotada.
+La validación tiene poca potencia. Los 73 orígenes evalúan totales de doce meses, y dos orígenes consecutivos comparten once de sus doce meses, de modo que la muestra equivale a unos seis años independientes para el total anual. Con esa información, Diebold y Mariano solo detectaría con probabilidad 0,8 una diferencia de MASE del total de unos 0,26, mucho mayor que la observada frente al naive estacional.
 
-### Límites del método
+Con $d = 1$ y $\hat\theta_1 \approx -0{,}70$ en el entrenamiento ($-0{,}77$ con corte en diciembre de 2025), el SARIMA se comporta como un nivel local que incorpora entre el 23 y el 30 % de cada innovación. Eso reduce el error mes a mes, pero hace que un choque transitorio de un solo mes, como abril de 2020, arrastre el pronóstico de todo el año siguiente (totales entre 615 y 840 hurtos frente a más de 900 observados), mientras que en el naive estacional ese mes pesa uno de doce en el total.
 
-Existe una baja potencia estadística por solapamiento de horizontes: dado que los 73 orígenes de la validación evalúan totales móviles de doce meses, dos orígenes consecutivos comparten once de sus doce observaciones. En consecuencia, la muestra de validación contiene información equivalente a unos seis años independientes para el total anual.
+Los intervalos de predicción, gaussianos y por bootstrap, condicionan en los parámetros estimados y no incluyen su incertidumbre de estimación; en la regresión con desempleo tampoco incluyen la incertidumbre de la covariable futura. La transformación ($\lambda = 0$), las intervenciones de 2012 y los órdenes (0,1,1)(0,0,1)$_{12}$ se fijaron con el entrenamiento inicial (2011–2018) y no se reidentificaron en cada origen, así que la especificación refleja esa muestra.
 
-La sensibilidad del nivel local a choques transitorios: con $d = 1$ y $\hat{\theta}_1 \approx -0,70$ (y $-0,77$ al corte de 2025), el SARIMA opera como un nivel local que pondera cerca del 23% al 30% de la innovación más reciente. Si bien esto minimiza el error mes a mes, provoca que un choque transitorio de un solo mes como abril de 2020 arrastre a la baja la proyección de todo el año siguiente(pronosticando entre 615 y 840 hurtos frente a más de 900 observados), mientras que el naive estacional diluye ese mes atípico en $1/12$ del total anual.
+## Trabajo futuro
 
-Omisión de la incertidumbre paramétrica y especificación fija: los intervalos de predicción (tanto gaussianos como por bootstrap) condicionan en los parámetros estimados sin incorporar su varianza de estimación, y en la regresión con errores SARIMA no propagan la incertidumbre de pronóstico de la covariable futura $x_{t_0+h}$. Asimismo la transformación ($\lambda = 0$), las intervenciones de 2012 y los órdenes $(0,1,1)(0,0,1)_{12}$ se fijaron con el entrenamiento inicial (2011–2018) y no se reidentifican automáticamente hacienco que el modelo final esté ajustado a esta muestra especificamente.
+La línea concreta que sigue es registrar, desde el corte de diciembre de 2025, el factor del naive estacional y el del SARIMA en cada mes de 2026 con la herramienta del objetivo 5, y compararlos con lo observado cuando la fuente consolide esos meses, para ver si la igualdad de desempeño entre los dos se mantiene fuera de 2020. A partir de ahí conviene evaluar una combinación lineal de los dos pronósticos, porque el naive estacional aporta estabilidad en el total frente a choques transitorios y el SARIMA precisión mes a mes, junto con la detección automática de intervenciones. Más adelante, la serie puede extenderse al Valle de Aburrá, con pronósticos por municipio, y expresarse como tasa sobre el parque automotor matriculado, para acoplar la frecuencia con un modelo de severidad neta de recuperaciones y estimar la prima pura de riesgo.
 
-### Líneas de trabajo futuro
+# Declaración de contribuciones
 
-Registrar las predicciones del total de doce meses a partir de un corte posterior a diciembre de 2025, usando las observaciones de 2026 disponibles en la fuente, para comprobar si la igualdad de desempeño entre el SARIMA y el naive estacional.
+La @tbl-contribuciones resume el aporte de cada integrante; el historial de confirmaciones del repositorio lo documenta. Los tres integrantes definieron la pregunta, los objetivos y el criterio de respuesta, y revisaron el documento completo.
 
-Aplicar una combinación de pronósticos y modelos con detección automática de intervenciones dado que el naive estacional aporta estabilidad anual ante choques transitorios y el SARIMA ofrece mayor precisión mensual y evaluar esquemas de combinación lineal de pronósticos entre ambos métodos.
+| Integrante | Contribución |
+|---|---|
+| Julián Esteban Ariza Caro | Funciones de diferenciación y comparación de los talleres (`R/util-*.R`), mapa de participación de los municipios de Antioquia y declaración de uso de IA. |
+| Andres Felipe Cadavid Sanguino | Estructura del repositorio y `renv`; descarga, limpieza y covariable del DANE; marco teórico; solución del problema (caracterización, raíz unitaria, identificación, estimación y diagnóstico); validación de origen móvil, sensibilidad y pruebas; pronóstico de entrega, informe con dos fechas de corte, aplicación Shiny y README. |
+| Sebastián Valencia Botero | Exploración inicial de la serie y de sus transformaciones, revisión de literatura en Quarto con las referencias, borrador del diagnóstico, revisión e integración de las solicitudes de cambios, conclusiones e informe renderizado. |
 
-Reevaluar el modelo para todo el Valle de Aburrá y evaluar por municipio o subregión y estimar su pronóstico adecuado
-
-Por último integrar la exposición vehicular y modelación conjunta de frecuencia y severidad incorporarando el registro mensual del parque automotor matriculado en Medellín y el Valle de Aburrá para modelar tasas de hurto en lugar de conteos brutos, acoplando este pronóstico con modelos de severidad neta de recuperaciones para estimar directamente la prima pura de riesgo.
+: Contribuciones de cada integrante {#tbl-contribuciones tbl-colwidths="[25,75]"}
 
 # Declaración de uso de IA
 
-```{r}
-#| echo: false
-#| message: false
-#| warning: false
+La @tbl-ia declara las herramientas de inteligencia artificial usadas, en qué tarea y con qué alcance. Todo el código y el texto que produjeron fueron revisados por el equipo; las cifras del documento salen del código ejecutado y las referencias se verificaron contra su DOI o su enlace.
 
-library(knitr)
-library(kableExtra)
+| Herramienta | Tarea | Alcance |
+|---|---|---|
+| Gemini | Corrección ortográfica y de coherencia de la redacción. | Secciones de planteamiento del problema, objetivo general, objetivos específicos, lectura de las fuentes, brecha y casi toda la solución, salvo las conclusiones. |
+| Claude (chat) | Corrección y adaptación de código en R, fórmulas en LaTeX del marco teórico a partir de las diapositivas del curso, ajuste del YAML para el render y elaboración de la tabla de uso de IA. | Mapa de participación de los municipios de Antioquia, tablas de la solución cuyo código fallaba y fórmulas del marco teórico. |
+| Claude Code | Escritura y revisión de código, pruebas y texto sobre el repositorio, a partir de las decisiones del equipo. | Funciones de `R/` y sus pruebas, validación de origen móvil, aplicación Shiny, `renv`, README y borradores del marco teórico, la solución y la validación, revisados y ajustados por el equipo. |
 
-# 1. Crear los datos con el texto de tu tabla
-tabla_ia <- data.frame(
-  `IA que se utilizaron` = c("Gemini", "Claude"),
-  `Qué se le pidió` = c(
-    "Gemini se utilizó como una herramienta de redacción, ya que corrige nuestras fallas ortográficas y mejora la coherencia del trabajo, entregando respuestas en LaTeX. Los puntos donde se utilizó la herramienta de Gemini fueron los siguientes: punto 1, punto 2, punto 3, punto 5.2, punto 5.3 y casi todo el punto 6 (quitando las conclusiones del punto 6.7).",
-    
-    "Claude se utilizó como herramienta para hacer códigos en RStudio, corregía nuestros códigos y modificaba nuestras funciones propias para que se acomodaran al trabajo, entregando tablas y gráficas para la realización del trabajo final. Las situaciones donde se utilizó Claude fueron las siguientes: la creación del mapa de Antioquia donde se discrimina la proporción de hurtos de automóviles en el departamento, la creación de fórmulas en LaTeX para el marco teórico teniendo en cuenta los slides del curso de \"Series de Tiempo\", la creación de las tablas de la 5 a la 11 ya que los códigos arrojaban error y Claude los corrigió, se utilizó para modificar el YAML para que el qmd renderizara sin problemas y por último se utilizó para la creación de esta tabla."
-  ),
-  check.names = FALSE
-)
-
-# 2. Generar la tabla con el mismo estilo de la segunda imagen
-kable(tabla_ia, format = "html", align = c("l", "l")) |>
-  kable_styling(
-    bootstrap_options = c("striped", "hover"),
-    full_width = TRUE,
-    position = "center"
-  ) |>
-  column_spec(1, bold = TRUE, width = "20%") |>
-  column_spec(2, width = "80%")
-```
-
+: Uso de herramientas de IA {#tbl-ia tbl-colwidths="[15,40,45]"}
 
 # Referencias
 
